@@ -115,6 +115,13 @@ GrB_Info GB_subassign_25
         header_arena, data_arena, Werk)) ;
     C->is_csc = C_is_csc ;
 
+    // C->[phi] are shared with M.  If A is bitmap, an entry of M that is not
+    // in A becomes a zombie in C->i, so C must own C->i.
+    if (GB_IS_BITMAP (A))
+    { 
+        GB_OK (GB_cow_own (C, GB_COW_PTR_I, GB_Context_nthreads_max ( ))) ;
+    }
+
     //--------------------------------------------------------------------------
     // C<M> = A for built-in types
     //--------------------------------------------------------------------------

@@ -17,10 +17,11 @@
 // GB_removeElement: remove V(i) if it exists
 //------------------------------------------------------------------------------
 
-static inline bool GB_removeElement     // returns true if found
+static inline GrB_Info GB_removeElement
 (
     GrB_Vector V,
-    uint64_t i
+    uint64_t i,
+    bool *found             // true if V(i) was found
 )
 {
 
@@ -45,12 +46,17 @@ static inline bool GB_removeElement     // returns true if found
         int8_t vb = Vb [i] ;
         if (vb != 0)
         { 
-            // V(i) is present; remove it
+            // V(i) is present; remove it.  V->b is written: V must own it
+            GrB_Info info = GB_cow_own ((GrB_Matrix) V, GB_COW_PTR_B,
+                GB_Context_nthreads_max ( )) ;
+            if (info != GrB_SUCCESS) return (info) ;
+            Vb = V->b ;
             Vb [i] = 0 ;
             V->nvals-- ;
         }
         // V(i) is always found, whether present or not
-        return (true) ;
+        (*found) = true ;
+        return (GrB_SUCCESS) ;
 
     }
     else
@@ -62,8 +68,6 @@ static inline bool GB_removeElement     // returns true if found
 
         GB_Cp_DECLARE (Vp, const) ; GB_Cp_PTR (Vp, V) ;
         GB_Ci_DECLARE (Vi,      ) ; GB_Ci_PTR (Vi, V) ;
-
-        bool found ;
 
         // look in V(:)
         int64_t pleft = 0 ;
@@ -77,7 +81,7 @@ static inline bool GB_removeElement     // returns true if found
             pleft = i ;
             int64_t iV = GB_IGET (Vi, pleft) ;
             ASSERT (i == GB_UNZOMBIE (iV)) ;
-            found = true ;
+            (*found) = true ;
             is_zombie = GB_IS_ZOMBIE (iV) ;
         }
         else
@@ -85,14 +89,18 @@ static inline bool GB_removeElement     // returns true if found
             // binary search for V(i): time is O(log(vnz))
             pright-- ;
             const bool may_see_zombies = (V->nzombies > 0) ;
-            found = GB_binary_search_zombie (i, Vi, V->i_is_32,
+            (*found) = GB_binary_search_zombie (i, Vi, V->i_is_32,
                 &pleft, &pright, may_see_zombies, &is_zombie) ;
         }
 
         // remove the entry if found (unless it is already a zombie)
-        if (found && !is_zombie)
+        if ((*found) && !is_zombie)
         { 
-            // V(i) becomes a zombie
+            // V(i) becomes a zombie.  V->i is written: V must own it
+            GrB_Info info = GB_cow_own ((GrB_Matrix) V, GB_COW_PTR_I,
+                GB_Context_nthreads_max ( )) ;
+            if (info != GrB_SUCCESS) return (info) ;
+            GB_Ci_PTR (Vi, V) ;
             #ifdef GB_DEBUG
             int64_t iV = GB_IGET (Vi, pleft) ;
             ASSERT (i == iV) ;
@@ -101,7 +109,7 @@ static inline bool GB_removeElement     // returns true if found
             GB_ISET (Vi, pleft, i) ;    // Vi [pleft] = i ;
             V->nzombies++ ;
         }
-        return (found) ;
+        return (GrB_SUCCESS) ;
     }
 }
 
@@ -167,8 +175,11 @@ GrB_Info GB_Vector_removeElement
         return (GrB_SUCCESS) ;
     }
 
-    // remove the entry
-    if (GB_removeElement (V, i))
+    // remove the entry; ownership of V->b or V->i is claimed inside, only if
+    // an entry is actually written
+    bool found = false ;
+    GB_OK (GB_removeElement (V, i, &found)) ;
+    if (found)
     { 
         // found it; no need to assemble pending tuples
         return (GrB_SUCCESS) ;
@@ -183,7 +194,7 @@ GrB_Info GB_Vector_removeElement
         ASSERT (!GB_JUMBLED (V)) ;
         ASSERT (!GB_PENDING (V)) ;
         // look again; remove the entry if it was a pending tuple
-        GB_removeElement (V, i) ;
+        GB_OK (GB_removeElement (V, i, &found)) ;
     }
 
     return (GrB_SUCCESS) ;

@@ -70,6 +70,9 @@ GrB_Info GB_concat_bitmap           // concatenate into a bitmap matrix
     ASSERT (GB_IS_BITMAP (C)) ;
     ASSERT (C->iso == C_iso) ;
     int nthreads_max = GB_Context_nthreads_max ( ) ;
+
+    // C->b and C->x are written in place below, so C must own them
+    GB_OK (GB_cow_own (C, GB_COW_PTR_B | GB_COW_PTR_X, nthreads_max)) ;
     double chunk = GB_Context_chunk ( ) ;
 
     int64_t nouter = csc ? n : m ;

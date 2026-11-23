@@ -63,6 +63,9 @@ GrB_Info GB_concat_full             // concatenate into a full matrix
     }
     ASSERT (GB_IS_FULL (C)) ;
     int nthreads_max = GB_Context_nthreads_max ( ) ;
+
+    // C->x is overwritten in full below, so a shared C->x is replaced first
+    GB_OK (GB_cow_own_for_overwrite (C, GB_COW_PTR_X)) ;
     double chunk = GB_Context_chunk ( ) ;
 
     int64_t nouter = csc ? n : m ;
