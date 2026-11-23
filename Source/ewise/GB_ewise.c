@@ -339,6 +339,8 @@ GrB_Info GB_ewise                   // C<M> = accum (C, A+B) or A.*B
 
             // C_replace is ignored
             GBURBLE ("dense C+=A+B ") ;
+            // C->x is modified in place, so C must own it
+            GB_OK (GB_cow_own (C, GB_COW_PTR_X, GB_Context_nthreads_max ( ))) ;
             info = GB_ewise_fulla (C, op, A1, B1) ;
             if (info != GrB_NO_VALUE)
             { 
@@ -356,6 +358,23 @@ GrB_Info GB_ewise                   // C<M> = accum (C, A+B) or A.*B
 
             // C_replace is ignored
             GBURBLE ("dense C=A+B ") ;
+            // If C is as-if-full, GB_ewise_fulln writes all of C->x in place
+            // (otherwise it rebuilds C, and no claim is needed).  If C is also
+            // an input, its values are read first, so C must own a copy;
+            // otherwise they are not needed, and a shared C->x is replaced
+            // without a copy.
+            if (GB_as_if_full (C))
+            {
+                if (C == A1 || C == B1)
+                { 
+                    GB_OK (GB_cow_own (C, GB_COW_PTR_X,
+                        GB_Context_nthreads_max ( ))) ;
+                }
+                else
+                { 
+                    GB_OK (GB_cow_own_for_overwrite (C, GB_COW_PTR_X)) ;
+                }
+            }
             info = GB_ewise_fulln (C, op, A1, B1) ;
 
             if (info != GrB_NO_VALUE)

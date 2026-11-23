@@ -42,7 +42,10 @@ GrB_Info GB_convert_any_to_iso // convert non-iso matrix to iso
     // compact the matrix
     //--------------------------------------------------------------------------
 
-    if (GB_memsize (A->x_mem) != asize || A->x_shallow || A->x == NULL)
+    // A->x is written below, so it is replaced if it is shared with another
+    // matrix, as it is if it is shallow
+    if (GB_memsize (A->x_mem) != asize || A->x_shallow || A->x == NULL ||
+        GB_cow_is_shared (A, GB_COW_PTR_X))
     {
 
         //----------------------------------------------------------------------

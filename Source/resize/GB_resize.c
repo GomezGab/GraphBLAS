@@ -340,8 +340,9 @@ GrB_Info GB_resize              // change the size of a matrix
         if (vdim_new < A->plen)
         { 
             // reduce the size of A->p and A->h; this cannot fail
-            info = GB_hyper_realloc (A, vdim_new, Werk) ;
-            ASSERT (info == GrB_SUCCESS) ;
+            // shrinking cannot fail, unless A->p or A->h is shared with
+            // another matrix and must be copied first
+            GB_OK (GB_hyper_realloc (A, vdim_new, Werk)) ;
         }
 
         ASSERT_MATRIX_OK (A, "A, hyperlist trimmed", GB0) ;

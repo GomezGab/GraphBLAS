@@ -539,6 +539,10 @@ GrB_Info GB_sort
         ASSERT_MATRIX_OK (C, "C to sparse/hyper", GB0) ;
     }
 
+    // C->i and C->x are sorted in place below, so C must own them (C can be
+    // a copy of A, or A itself, either of which may share them)
+    GB_OK (GB_cow_own (C, GB_COW_PTR_I | GB_COW_PTR_X, nthreads_max)) ;
+
     //--------------------------------------------------------------------------
     // sort C in place
     //--------------------------------------------------------------------------

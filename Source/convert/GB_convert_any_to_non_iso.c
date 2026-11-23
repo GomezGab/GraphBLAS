@@ -46,7 +46,10 @@ GrB_Info GB_convert_any_to_non_iso // convert iso matrix to non-iso
     anz = GB_IMAX (anz, 1) ;
     int64_t Ax_memsize_required = anz * asize ;
 
-    if (GB_memsize (A->x_mem) < Ax_memsize_required || A->x_shallow)
+    // A->x is written below, so it is replaced if it is shared with another
+    // matrix, as it is if it is shallow
+    if (GB_memsize (A->x_mem) < Ax_memsize_required || A->x_shallow ||
+        GB_cow_is_shared (A, GB_COW_PTR_X))
     {
         // let go of the old space
         GB_cow_drop (A, GB_COW_PTR_X) ;

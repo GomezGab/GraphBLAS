@@ -97,6 +97,11 @@ GrB_Info GB_subassign_24    // C = A, copy A into an existing matrix C
         // discard the pattern of C
         //----------------------------------------------------------------------
 
+        // C->x is overwritten in full by GB_cast_matrix, so C must own it,
+        // but its current content is not needed: a shared C->x is replaced
+        // with a new block of the same size, not copied.
+        GB_OK (GB_cow_own_for_overwrite (C, GB_COW_PTR_X)) ;
+
         // make C full, if not full already
         C->nzombies = 0 ;                   // overwrite any zombies
         GB_Pending_free (&(C->Pending)) ;   // abandon all pending tuples

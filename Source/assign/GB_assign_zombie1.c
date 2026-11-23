@@ -38,6 +38,10 @@ GrB_Info GB_assign_zombie1
     //--------------------------------------------------------------------------
 
     GB_Cp_DECLARE (Cp, const) ; GB_Cp_PTR (Cp, C) ;
+    // zombies are created in C->i in place, so C must own it
+    GrB_Info info = GB_cow_own (C, GB_COW_PTR_I, GB_Context_nthreads_max ( )) ;
+    if (info != GrB_SUCCESS) return (info) ;
+
     GB_Ci_DECLARE (Ci,      ) ; GB_Ci_PTR (Ci, C) ;
     const void *Ch = C->h ;
     int64_t pC_start, pC_end ;
