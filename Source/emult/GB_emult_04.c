@@ -238,15 +238,22 @@ GrB_Info GB_emult_04        // C<M>=A.*B, M sparse/hyper, A and B bitmap/full
     // copy pattern into C
     //--------------------------------------------------------------------------
 
-    // FUTURE: could make this components of C shallow instead
-
     size_t cjsize = Cj_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
 
     if (GB_IS_HYPERSPARSE (M))
-    { 
-        // copy M->h into C->h
-        GB_memcpy (C->h, GB_arena (C->h_mem), Mh, GB_arena (M->h_mem),
-            nvec * cjsize, M_nthreads) ;
+    {
+        // C->h has the same integer size as M->h.  It is shared with M->h if
+        // it can be (it is not modified below), and copied otherwise.
+        ASSERT (Cj_is_32 == M->j_is_32) ;
+        if (GB_cow_can_share (M, GB_COW_PTR_H, C->data_arena))
+        { 
+            GB_cow_share_to (C, GB_COW_PTR_H, M, GB_COW_PTR_H) ;
+        }
+        else
+        { 
+            GB_memcpy (C->h, GB_arena (C->h_mem), Mh, GB_arena (M->h_mem),
+                nvec * cjsize, M_nthreads) ;
+        }
     }
 
     C->nvec = nvec ;

@@ -143,11 +143,91 @@ GrB_Info GB_dup_worker      // make an exact copy of a matrix
     // pji integer sizes.  A new header for C is allocated if (*Chandle) is
     // NULL on input, or the existing header is used if (*Chandle) is not NULL
     // on input.
-    GB_OK (GB_new_bix (Chandle, // can be new or existing header
-        numeric ? atype : ctype, vlen, vdim, GB_ph_malloc, A->is_csc,
-        GB_sparsity (A), false, C_hyper_switch, A->plen, anz, true, C_iso,
+
+    // Each array of A is shared with C, not copied, when it can be: it must
+    // already be in the requested data arena (GxB_*_dup_arena can ask for
+    // another one), it must not be shallow (a shallow array has no reference
+    // counter, and must not reach the user application), and for A->[phi] its
+    // integer size must match the one requested for C.  A->x is shared only
+    // if numeric is true.  Each array that cannot be shared is allocated here
+    // and copied (with a typecast if needed) below.  A shared array is copied
+    // later, only if C or A is modified in place.
+
+    bool arena_ok = (data_arena == A->data_arena) && !GB_arenas_will_wait (A) ;
+    bool share_p = arena_ok && (Cp_is_32 == A->p_is_32) && !A->p_shallow ;
+    bool share_h = arena_ok && (Cj_is_32 == A->j_is_32) && !A->h_shallow ;
+    bool share_i = arena_ok && (Ci_is_32 == A->i_is_32) && !A->i_shallow ;
+    bool share_b = arena_ok && !A->b_shallow ;
+    bool share_x = arena_ok && numeric && !A->x_shallow && (A->x != NULL) ;
+
+    GB_OK (GB_new (Chandle, // can be new or existing header
+        numeric ? atype : ctype, vlen, vdim, GB_ph_null, A->is_csc,
+        GB_sparsity (A), C_hyper_switch, A->plen,
         Cp_is_32, Cj_is_32, Ci_is_32, header_arena, data_arena)) ;
     C = (*Chandle) ;
+    C->iso = C_iso ;
+    ASSERT (C->plen == A->plen) ;
+
+    size_t cpsize = Cp_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
+    size_t cjsize = Cj_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
+    size_t cisize = Ci_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
+    int64_t nzmax = GB_IMAX (anz, 1) ;
+
+    // C->c is shared with A->c, or allocated by the given expression
+    #define GB_DUP_ARRAY(c,C_ARRAY,share_c,alloc_c)                         \
+    if (A->c != NULL)                                                       \
+    {                                                                       \
+        if (share_c)                                                        \
+        {                                                                   \
+            GB_cow_share_to (C, C_ARRAY, A, C_ARRAY) ;                      \
+        }                                                                   \
+        else                                                                \
+        {                                                                   \
+            C->c ## _mem = mem ;                                            \
+            C->c = alloc_c ;                                                \
+            if (C->c == NULL)                                               \
+            {                                                               \
+                /* out of memory */                                         \
+                GB_FREE_ALL ;                                               \
+                return (GrB_OUT_OF_MEMORY) ;                                \
+            }                                                               \
+        }                                                                   \
+    }
+
+    GB_DUP_ARRAY (p, GB_COW_PTR_P, share_p,
+        GB_MALLOC_MEMORY (C->plen+1, cpsize, &(C->p_mem))) ;
+    GB_DUP_ARRAY (h, GB_COW_PTR_H, share_h,
+        GB_MALLOC_MEMORY (C->plen, cjsize, &(C->h_mem))) ;
+    GB_DUP_ARRAY (b, GB_COW_PTR_B, share_b,
+        GB_MALLOC_MEMORY (nzmax, sizeof (int8_t), &(C->b_mem))) ;
+    GB_DUP_ARRAY (i, GB_COW_PTR_I, share_i,
+        GB_MALLOC_MEMORY (nzmax, cisize, &(C->i_mem))) ;
+    #undef GB_DUP_ARRAY
+
+    if (share_x)
+    { 
+        ASSERT (C_iso == A->iso) ;
+        GB_cow_share_to (C, GB_COW_PTR_X, A, GB_COW_PTR_X) ;
+    }
+    else
+    {
+        // allocate C->x but do not initialize it (calloc if bitmap)
+        C->x_mem = mem ;
+        C->x = GB_XALLOC_MEMORY (GB_IS_BITMAP (A), C_iso, nzmax,
+            C->type->size, &(C->x_mem)) ;
+        if (C->x == NULL)
+        { 
+            // out of memory
+            GB_FREE_ALL ;
+            return (GrB_OUT_OF_MEMORY) ;
+        }
+    }
+
+    GBURBLE ("(dup shares:%s%s%s%s%s) ",
+        (share_p && A->p != NULL) ? " p" : "",
+        (share_h && A->h != NULL) ? " h" : "",
+        (share_b && A->b != NULL) ? " b" : "",
+        (share_i && A->i != NULL) ? " i" : "", share_x ? " x" : "") ;
 
     //--------------------------------------------------------------------------
     // allocate the pending tuples, if present
@@ -168,20 +248,29 @@ GrB_Info GB_dup_worker      // make an exact copy of a matrix
     }
 
     //--------------------------------------------------------------------------
-    // copy the A->Y hyper hash into C, if present
+    // share or copy the A->Y hyper hash into C, if present
     //--------------------------------------------------------------------------
 
     ASSERT (C->Y == NULL) ;
     if (A->Y != NULL)
-    { 
+    {
         GB_MATRIX_WAIT (A->Y) ;
-        GrB_Type cytype = (C->j_is_32) ? GrB_UINT32 : GrB_UINT64 ;
-        // create C->Y but just allocate C->Y->x
-        GB_OK (GB_dup_worker (&(C->Y), /* Y is not iso: */ false, A->Y,
-            /* numeric: */ false, cytype, C->j_is_32, C->j_is_32, C->j_is_32,
-            /* copy_controls: */ false, data_arena, data_arena, Werk)) ;
-        // typecast A->Y->x into C->Y->x
-        GB_OK (GB_cast_matrix (C->Y, A->Y)) ;
+        if (share_h && !A->Y_shallow && !GB_is_shallow (A->Y))
+        { 
+            // C->h is A->h, so C->Y can share the arrays of A->Y
+            GB_OK (GB_cow_share (C, A, GB_COW_PTR_H | GB_COW_PTR_Y)) ;
+        }
+        else
+        { 
+            GrB_Type cytype = (C->j_is_32) ? GrB_UINT32 : GrB_UINT64 ;
+            // create C->Y but just allocate C->Y->x
+            GB_OK (GB_dup_worker (&(C->Y), /* Y is not iso: */ false, A->Y,
+                /* numeric: */ false, cytype, C->j_is_32, C->j_is_32,
+                C->j_is_32, /* copy_controls: */ false, data_arena,
+                data_arena, Werk)) ;
+            // typecast A->Y->x into C->Y->x
+            GB_OK (GB_cast_matrix (C->Y, A->Y)) ;
+        }
     }
 
     //--------------------------------------------------------------------------
@@ -194,10 +283,6 @@ GrB_Info GB_dup_worker      // make an exact copy of a matrix
     C->jumbled = A->jumbled ;       // C is jumbled if A is jumbled
     C->nzombies = A->nzombies ;     // zombies can be duplicated
 
-    size_t psize = A->p_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
-    size_t jsize = A->j_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
-    size_t isize = A->i_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
-
     GB_Type_code cpcode = (C->p_is_32) ? GB_UINT32_code : GB_UINT64_code ;
     GB_Type_code apcode = (A->p_is_32) ? GB_UINT32_code : GB_UINT64_code ;
     GB_Type_code cjcode = (C->j_is_32) ? GB_UINT32_code : GB_UINT64_code ;
@@ -205,30 +290,31 @@ GrB_Info GB_dup_worker      // make an exact copy of a matrix
     GB_Type_code cicode = (C->i_is_32) ? GB_INT32_code  : GB_INT64_code ;
     GB_Type_code aicode = (A->i_is_32) ? GB_INT32_code  : GB_INT64_code ;
 
-    if (A->p != NULL)
+    // copy the arrays that could not be shared (see above)
+    if (A->p != NULL && !share_p)
     { 
         GB_cast_int (C->p, cpcode, GB_arena (C->p_mem),
                      A->p, apcode, GB_arena (A->p_mem),
                      anvec+1, nthreads_max) ;
     }
-    if (A->h != NULL)
+    if (A->h != NULL && !share_h)
     { 
         GB_cast_int (C->h, cjcode, GB_arena (C->h_mem),
                      A->h, ajcode, GB_arena (A->h_mem),
                      anvec, nthreads_max) ;
     }
-    if (A->b != NULL)
+    if (A->b != NULL && !share_b)
     { 
         GB_memcpy (C->b, GB_arena (C->b_mem), A->b, GB_arena (A->b_mem),
             anz * sizeof (int8_t), nthreads_max) ;
     }
-    if (A->i != NULL)
+    if (A->i != NULL && !share_i)
     { 
         GB_cast_int (C->i, cicode, GB_arena (C->i_mem),
                      A->i, aicode, GB_arena (A->i_mem),
                      anz, nthreads_max) ;
     }
-    if (numeric)
+    if (numeric && A->x != NULL && !share_x)
     { 
         ASSERT (C_iso == A->iso) ;
         ASSERT (C->type == A->type) ;

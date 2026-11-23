@@ -124,11 +124,20 @@ GrB_Info GB_select_sparse
     size_t cpsize = Cp_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
 
     if (A_is_hyper)
-    { 
-        // C->h is a deep copy of A->h
-        GB_cast_int (C->h, cjcode, GB_arena (C->h_mem),
-                     A->h, ajcode, GB_arena (A->h_mem),
-                     A->nvec, nthreads_max) ;
+    {
+        // C->h is A->h: shared if the integer sizes match, and a deep copy
+        // (with a typecast) otherwise
+        if (Cj_is_32 == Aj_is_32 &&
+            GB_cow_can_share (A, GB_COW_PTR_H, C->data_arena))
+        { 
+            GB_cow_share_to (C, GB_COW_PTR_H, A, GB_COW_PTR_H) ;
+        }
+        else
+        { 
+            GB_cast_int (C->h, cjcode, GB_arena (C->h_mem),
+                         A->h, ajcode, GB_arena (A->h_mem),
+                         A->nvec, nthreads_max) ;
+        }
     }
 
     C->nvec = A->nvec ;

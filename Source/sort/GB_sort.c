@@ -869,16 +869,35 @@ GrB_Info GB_sort
             // C is required on output, or it has integers of the wrong size.
             // The indices of C are copied and become the values of P.  Cp is
             // copied to Pp, and Ch (if present) is copied to Ph.
+            // Pp and Ph are shared with Cp and Ch instead, if their integer
+            // sizes match (Cp and Ch are not modified below; only C->i and
+            // C->x are).  C->p must be large enough for P->plen.
             int64_t pplen = GB_IMAX (1, cnvec) ;
+            int data_arena = P->data_arena ;
+            bool share_p = (P->p_is_32 == C->p_is_32) && (C->plen >= pplen)
+                && GB_cow_can_share (C, GB_COW_PTR_P, data_arena) ;
+            bool share_h = C_is_hyper && (P->j_is_32 == C->j_is_32)
+                && (C->plen >= pplen)
+                && GB_cow_can_share (C, GB_COW_PTR_H, data_arena) ;
             P->plen = pplen ;
             P->x_mem = mem ;
-            P->p_mem = mem ;
-            P->h_mem = mem ;
             P->x = GB_MALLOC_MEMORY (cnz, pxsize, &(P->x_mem)) ;
-            P->p = GB_MALLOC_MEMORY (pplen+1, ppsize, &(P->p_mem)) ;
-            P->h = NULL ;
-            if (C_is_hyper)
+            if (share_p)
             { 
+                GB_cow_share_to (P, GB_COW_PTR_P, C, GB_COW_PTR_P) ;
+            }
+            else
+            { 
+                P->p_mem = mem ;
+                P->p = GB_MALLOC_MEMORY (pplen+1, ppsize, &(P->p_mem)) ;
+            }
+            if (share_h)
+            { 
+                GB_cow_share_to (P, GB_COW_PTR_H, C, GB_COW_PTR_H) ;
+            }
+            else if (C_is_hyper)
+            { 
+                P->h_mem = mem ;
                 P->h = GB_MALLOC_MEMORY (pplen, pjsize, &(P->h_mem)) ;
             }
             if (P->x == NULL || P->p == NULL || (C_is_hyper && P->h == NULL))
@@ -892,10 +911,13 @@ GrB_Info GB_sort
             GB_cast_int (P->x, pxcode, GB_arena (P->x_mem),
                          C->i, cicode, GB_arena (C->i_mem),
                          cnz, nthreads_max) ;
-            GB_cast_int (P->p, ppcode, GB_arena (P->p_mem),
-                         C->p, cpcode, GB_arena (C->p_mem),
-                         cnvec+1, nthreads_max) ;
-            if (C_is_hyper)
+            if (!share_p)
+            { 
+                GB_cast_int (P->p, ppcode, GB_arena (P->p_mem),
+                             C->p, cpcode, GB_arena (C->p_mem),
+                             cnvec+1, nthreads_max) ;
+            }
+            if (C_is_hyper && !share_h)
             { 
                 GB_cast_int (P->h, pjcode, GB_arena (P->h_mem),
                              C->h, cjcode, GB_arena (C->h_mem),

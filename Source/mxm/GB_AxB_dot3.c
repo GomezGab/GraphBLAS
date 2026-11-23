@@ -228,16 +228,36 @@ GrB_Info GB_AxB_dot3                // C<M> = A'*B using dot product method
     GB_Type_code mpcode = (Mp_is_32) ? GB_UINT32_code : GB_UINT64_code ; 
     GB_Type_code mjcode = (Mj_is_32) ? GB_UINT32_code : GB_UINT64_code ; 
 
-    // TODO: if integer types of Cp,Ch match Mp,Mh then they could be shallow
-    GB_cast_int (C->p, cpcode, GB_arena (C->p_mem),
-                 Mp, mpcode, GB_arena (M->p_mem),
-                 cnvec+1, nthreads) ;
+    // C has the pattern of M: C->p and C->h are shared with M if their integer
+    // sizes match, and copied (with a typecast) otherwise.  Neither is
+    // modified below.
+    if (Cp_is_32 == Mp_is_32 && GB_cow_can_share (M, GB_COW_PTR_P, data_arena))
+    { 
+        GB_cow_share_to (C, GB_COW_PTR_P, M, GB_COW_PTR_P) ;
+    }
+    else
+    { 
+        GB_cast_int (C->p, cpcode, GB_arena (C->p_mem),
+                     Mp, mpcode, GB_arena (M->p_mem),
+                     cnvec+1, nthreads) ;
+    }
 
     if (M_is_hyper)
-    { 
-        GB_cast_int (Ch, cjcode, GB_arena (C->h_mem),
-                     M->h, mjcode, GB_arena (M->h_mem),
-                     cnvec, nthreads) ;
+    {
+        if (Cj_is_32 == Mj_is_32 &&
+            GB_cow_can_share (M, GB_COW_PTR_H, data_arena))
+        { 
+            GB_cow_share_to (C, GB_COW_PTR_H, M, GB_COW_PTR_H) ;
+        }
+        else
+        { 
+            GB_cast_int (Ch, cjcode, GB_arena (C->h_mem),
+                         M->h, mjcode, GB_arena (M->h_mem),
+                         cnvec, nthreads) ;
+        }
+        // C->h may have been replaced by M->h: get its pointer again, since
+        // it is used by the phases below
+        GB_Ch_PTR (Ch, C) ;
     }
 //  C->nvec_nonempty = M->nvec_nonempty ;
     GB_nvec_nonempty_set (C, GB_nvec_nonempty_get (M)) ;

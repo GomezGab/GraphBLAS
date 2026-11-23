@@ -113,24 +113,46 @@ GrB_Info GB_bitmap_assign_6_whole   // C bitmap, no M, no accum
             // C = A where C is bitmap and A is bitmap or full
             //------------------------------------------------------------------
 
-            // C->x and C->b are overwritten in place, so C must own them
-            // (C->x is written even if C is iso: it holds the iso value)
             int nthreads_max = GB_Context_nthreads_max ( ) ;
-            GB_OK (GB_cow_own (C, GB_COW_PTR_B | GB_COW_PTR_X, nthreads_max)) ;
+            int data_arena = C->data_arena ;
 
-            // copy or typecast the values
-            GB_OK (GB_cast_matrix (C, A)) ;
+            // the values: C->x is shared with A->x if they have the same type
+            // and iso property; otherwise C->x is overwritten in place, so C
+            // must own it (C->x is written even if C is iso: it holds the iso
+            // value), and the values of A are copied or typecast into it
+            if (C->type == A->type && C->iso == A->iso &&
+                GB_cow_can_share (A, GB_COW_PTR_X, data_arena))
+            { 
+                GB_cow_share_to (C, GB_COW_PTR_X, A, GB_COW_PTR_X) ;
+            }
+            else
+            { 
+                GB_OK (GB_cow_own (C, GB_COW_PTR_X, nthreads_max)) ;
+                GB_OK (GB_cast_matrix (C, A)) ;
+            }
 
             if (GB_IS_BITMAP (A))
-            { 
-                // copy the bitmap
-                GB_memcpy (C->b, GB_arena (C->b_mem), A->b, GB_arena (A->b_mem),
-                    GB_nnz_held (A), nthreads_max) ;
+            {
+                // the bitmap: C->b is shared with A->b if it can be, and
+                // copied otherwise
+                if (GB_cow_can_share (A, GB_COW_PTR_B, data_arena))
+                { 
+                    GB_cow_share_to (C, GB_COW_PTR_B, A, GB_COW_PTR_B) ;
+                }
+                else
+                { 
+                    GB_OK (GB_cow_own (C, GB_COW_PTR_B, nthreads_max)) ;
+                    GB_memcpy (C->b, GB_arena (C->b_mem),
+                        A->b, GB_arena (A->b_mem), GB_nnz_held (A),
+                        nthreads_max) ;
+                }
                 C->nvals = GB_nnz (A) ;
             }
             else
             { 
-                // free the bitmap or set it to all ones
+                // free the bitmap or set it to all ones (in place, so C must
+                // own it)
+                GB_OK (GB_cow_own (C, GB_COW_PTR_B, nthreads_max)) ;
                 GB_bitmap_assign_to_full (C, nthreads_max) ;
             }
 

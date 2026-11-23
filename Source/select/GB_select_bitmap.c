@@ -86,6 +86,12 @@ GrB_Info GB_select_bitmap
         // Cx [0] = Ax [0] or (A->type) thunk
         GB_select_iso (C->x, opcode, athunk, A->x, asize) ;
     }
+    else if (!A->iso && GB_cow_can_share (A, GB_COW_PTR_X, C->data_arena))
+    { 
+        // Cx [0:anz-1] = Ax [0:anz-1]: C->x is shared with A->x, since the
+        // bitmap selector kernel below writes only C->b
+        GB_cow_share_to (C, GB_COW_PTR_X, A, GB_COW_PTR_X) ;
+    }
     else
     { 
         // Cx [0:anz-1] = Ax [0:anz-1]
