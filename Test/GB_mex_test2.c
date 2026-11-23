@@ -269,15 +269,18 @@ void mexFunction
     OK (GrB_Matrix_setElement_INT32 (A, 12345, 0, 0)) ;
     OK (GrB_Matrix_wait (A, GrB_MATERIALIZE)) ;
     OK (GrB_Matrix_dup (&C, A)) ;
+    // C shares its arrays with A after the dup, which is not an alias
     CHECK (!GB_any_aliased (A, C)) ;
-    GB_free_memory (&(C->p), C->p_mem) ;
+    CHECK (GB_any_shared (A, C)) ;
+    // replace C->p with a shallow view of A->p, which is an alias
+    GB_cow_drop (C, GB_COW_PTR_P) ;
     C->p = A->p ;
     C->p_shallow = true ;
     CHECK (GB_any_aliased (A, C)) ;
     C->p = NULL ;
     C->p_shallow = false ;
     CHECK (!GB_any_aliased (A, C)) ;
-    GB_free_memory (&(C->i), C->i_mem) ;
+    GB_cow_drop (C, GB_COW_PTR_I) ;
     C->i = A->i ;
     C->i_shallow = true ;
     CHECK (GB_any_aliased (A, C)) ;
