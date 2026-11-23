@@ -65,8 +65,25 @@ GrB_Info GB_clear           // clear a matrix, type and dimensions unchanged
         && GB_IS_BITMAP (A))
     { 
         // A should remain bitmap
-        GB_memset (A->b, GB_arena (A->b_mem), 0, GB_nnz_held (A),
-            nthreads_max) ;
+        if (GB_cow_is_shared (A, GB_COW_PTR_B))
+        { 
+            // A->b is shared with another matrix: replace it with a new,
+            // all-zero bitmap rather than clearing the shared one in place
+            int64_t anz_held = GB_nnz_held (A) ;
+            uint64_t Ab_mem = mem ;
+            void *Ab = GB_CALLOC_MEMORY (anz_held, sizeof (int8_t), &Ab_mem) ;
+            if (Ab == NULL)
+            { 
+                // out of memory
+                return (GrB_OUT_OF_MEMORY) ;
+            }
+            GB_cow_adopt (A, GB_COW_PTR_B, &Ab, Ab_mem) ;
+        }
+        else
+        { 
+            GB_memset (A->b, GB_arena (A->b_mem), 0, GB_nnz_held (A),
+                nthreads_max) ;
+        }
         A->nvals = 0 ;
         A->magic = GB_MAGIC ;
         return (GrB_SUCCESS) ;

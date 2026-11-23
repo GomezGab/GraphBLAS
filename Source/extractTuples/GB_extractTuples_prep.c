@@ -40,8 +40,10 @@ GrB_Info GB_extractTuples_prep
     //--------------------------------------------------------------------------
 
     uint64_t required_memsize = nvals * vtype->size ;
+    // V->x is overwritten by the caller, so it must not be shallow or shared
     if (GB_IS_FULL (V) && V->nvals == nvals && V->vlen == nvals &&
         V->type == vtype && !(V->x_shallow) &&
+        !GB_cow_is_shared ((GrB_Matrix) V, GB_COW_PTR_X) &&
         GB_memsize (V->x_mem) >= required_memsize)
     { 
         // nothing to do; the vector is already in the right format
