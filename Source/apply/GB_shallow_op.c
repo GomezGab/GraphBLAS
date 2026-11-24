@@ -9,17 +9,19 @@
 
 // C = op (A), called only by GB_apply.
 
-// Create a shallow copy of a matrix, applying an operator to the entries.
+// Create a copy of a matrix that shares its pattern, applying an operator to
+// the entries.
 
 // The CSR/CSC format of C and A can differ, but they have they same vlen and
 // vdim.  This function is CSR/CSC agnostic, except that C_is_csc is used to
 // set the C->is_csc state in C.
 
-// The values are typically not a shallow copy, unless no typecasting is needed
-// and the operator is an identity operator.
+// The values are typically not shared, unless no typecasting is needed and the
+// operator is an identity operator.
 
-// The pattern is always a shallow copy; C and A have the same integer sizes.
-// Shallow matrices are never passed back to the user.
+// The pattern is always shared (see GB_cow_view); C and A have the same
+// integer sizes.  C is a temporary matrix: it is either freed, or transplanted
+// into a result, which copies any array that C views read-only.
 
 // Compare this function with GB_shallow_copy.c.
 
@@ -102,22 +104,19 @@ GrB_Info GB_shallow_op      // create shallow matrix and apply operator
     ASSERT (info == GrB_SUCCESS) ;
 
     //--------------------------------------------------------------------------
-    // make a shallow copy of the vector pointers
+    // C shares the pattern of A, and A->Y
     //--------------------------------------------------------------------------
 
-    C->p_shallow = (A->p != NULL) ;     // C->p not freed when freeing C
-    C->h_shallow = (A->h != NULL) ;     // C->h not freed when freeing C
-    C->p = A->p ;                       // C->p is of size A->plen + 1
-    C->h = A->h ;                       // C->h is of size A->plen
-    C->p_mem = A->p_mem ;
-    C->h_mem = A->h_mem ;
-    C->p_is_32 = A->p_is_32 ;
-    C->j_is_32 = A->j_is_32 ;
-    C->i_is_32 = A->i_is_32 ;
-    C->plen = A->plen ;                 // C and A have the same hyperlist sizes
-    C->nvec = A->nvec ;
-    GB_nvec_nonempty_set (C, GB_nvec_nonempty_get (A)) ;
-    C->jumbled = A->jumbled ;           // C is jumbled if A is jumbled
+    // See GB_shallow_copy: an array of A that is read-only, or not in the data
+    // arena of C, is viewed read-only instead of shared.  The scalars that
+    // describe each array are copied with it.  If A has no entries, only A->p,
+    // A->h, and A->Y are shared.
+
+    bool empty = (GB_nnz_max (A) == 0) ;
+    GB_OK (GB_cow_view (C, A, empty ?
+        (GB_COW_PTR_P | GB_COW_PTR_H | GB_COW_PTR_Y) :
+        (GB_COW_PTR_P | GB_COW_PTR_H | GB_COW_PTR_Y | GB_COW_PTR_B | GB_COW_PTR_I))) ;
+    C->no_hyper_hash = A->no_hyper_hash ;
     C->nvals = A->nvals ;
     C->magic = GB_MAGIC ;
     C->iso = C_iso ;                    // OK
@@ -126,27 +125,9 @@ GrB_Info GB_shallow_op      // create shallow matrix and apply operator
         GB_BURBLE_MATRIX (A, "(iso apply) ") ;
     }
 
-    //--------------------------------------------------------------------------
-    // make a shallow copy of the A->Y hyper_hash
-    //--------------------------------------------------------------------------
-
-    C->Y = A->Y ;
-    C->Y_shallow = (A->Y != NULL) ;
-    C->no_hyper_hash = A->no_hyper_hash ;
-
-    //--------------------------------------------------------------------------
-    // check for empty matrix
-    //--------------------------------------------------------------------------
-
-    if (GB_nnz_max (A) == 0)
+    if (empty)
     { 
-        // C->p and C->h are shallow but the rest is empty
-        C->b = NULL ;
-        C->i = NULL ;
-        C->x = NULL ;
-        C->b_shallow = false ;
-        C->i_shallow = false ;
-        C->x_shallow = false ;
+        // C->p and C->h are shared but the rest is empty
         C->jumbled = false ;
         C->iso = false ;
         ASSERT_MATRIX_OK (C, "C = quick copy of empty A", GB0) ;
@@ -154,18 +135,11 @@ GrB_Info GB_shallow_op      // create shallow matrix and apply operator
     }
 
     //--------------------------------------------------------------------------
-    // make a shallow copy of the pattern
-    //--------------------------------------------------------------------------
-
-    C->b = A->b ; C->b_shallow = (A->b != NULL) ; C->b_mem = A->b_mem ;
-    C->i = A->i ; C->i_shallow = (A->i != NULL) ; C->i_mem = A->i_mem ;
-
-    //--------------------------------------------------------------------------
-    // make a shallow copy of the values, if possible
+    // share the values, if possible
     //--------------------------------------------------------------------------
 
     // If the identity operator, first(A,y), or second(x,A) are used with no
-    // typecasting, C->x becomes a shallow copy of A->x, and no work is done.
+    // typecasting, C->x is shared with A->x, and no work is done.
 
     int64_t anz = GB_nnz_held (A) ;
 
@@ -174,12 +148,11 @@ GrB_Info GB_shallow_op      // create shallow matrix and apply operator
          (opcode == GB_FIRST_binop_code  && !binop_bind1st) ||
          (opcode == GB_SECOND_binop_code &&  binop_bind1st)))
     { 
-        // no work is done at all.  C is a pure shallow copy
+        // no work is done at all.  C has all the arrays of A.  C->type and
+        // C->iso become those of A
         GBURBLE ("(pure shallow) ") ;
-        C->x = A->x ;
-        C->x_shallow = true ;       // C->x will not be freed when freeing C
-        C->x_mem = A->x_mem ;
-        C->iso = A->iso ;           // C has the same iso property as A
+        GB_OK (GB_cow_view (C, A, GB_COW_PTR_X)) ;
+        ASSERT (C->type == ztype) ;
         ASSERT_MATRIX_OK (C, "C = pure shallow (A)", GB0) ;
         return (GrB_SUCCESS) ;
     }
@@ -192,7 +165,6 @@ GrB_Info GB_shallow_op      // create shallow matrix and apply operator
     C->x_mem = mem ;
     C->x = GB_XALLOC_MEMORY (GB_IS_BITMAP (C), C_iso, anz,
         C->type->size, &(C->x_mem)) ;
-    C->x_shallow = false ;          // free C->x when freeing C
     if (C->x == NULL)
     { 
         // out of memory
