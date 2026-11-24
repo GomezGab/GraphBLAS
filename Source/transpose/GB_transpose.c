@@ -327,11 +327,9 @@ GrB_Info GB_transpose           // C=A', C=(ctype)A' or C=op(A')
             }
             else
             { 
-                // T is a purely shallow copy of A 
-                T->b = A->b ; T->b_mem = A->b_mem ;
-                T->x = A->x ; T->x_mem = A->x_mem ;
-                T->b_shallow = (A->b != NULL) ;
-                T->x_shallow = true ;
+                // T shares A->b and A->x (see GB_cow_view)
+                GB_cow_view_to (T, GB_COW_PTR_B, A, GB_COW_PTR_B) ;
+                GB_cow_view_to (T, GB_COW_PTR_X, A, GB_COW_PTR_X) ;
             }
             T->iso = A->iso ;   // OK
         }
@@ -432,10 +430,9 @@ GrB_Info GB_transpose           // C=A', C=(ctype)A' or C=op(A')
                 GB_cow_steal_to (T, GB_COW_PTR_X, A, GB_COW_PTR_X) ;
             }
             else
-            {
-                // T->x is a shallow copy of A->x
-                T->x = A->x ; T->x_mem = A->x_mem ;
-                T->x_shallow = true ;
+            { 
+                // T->x shares A->x
+                GB_cow_view_to (T, GB_COW_PTR_X, A, GB_COW_PTR_X) ;
             }
         }
 
@@ -450,9 +447,8 @@ GrB_Info GB_transpose           // C=A', C=(ctype)A' or C=op(A')
         }
         else
         { 
-            // T->h is a shallow copy of A->i
-            T->h = A->i ; T->h_mem = A->i_mem ;
-            T->h_shallow = true ;
+            // T->h shares A->i
+            GB_cow_view_to (T, GB_COW_PTR_H, A, GB_COW_PTR_I) ;
         }
 
         // T->p = 0:anz and T->i = zeros (1,anz), newly allocated
@@ -594,9 +590,8 @@ GrB_Info GB_transpose           // C=A', C=(ctype)A' or C=op(A')
             }
             else
             { 
-                // T->x is a shallow copy of A->x
-                T->x = A->x ; T->x_mem = A->x_mem ;
-                T->x_shallow = true ;
+                // T->x shares A->x
+                GB_cow_view_to (T, GB_COW_PTR_X, A, GB_COW_PTR_X) ;
             }
         }
 
@@ -618,9 +613,8 @@ GrB_Info GB_transpose           // C=A', C=(ctype)A' or C=op(A')
             }
             else
             { 
-                // T->i is a shallow copy of A->h
-                T->i = A->h ; T->i_mem = A->h_mem ;
-                T->i_shallow = true ;
+                // T->i shares A->h
+                GB_cow_view_to (T, GB_COW_PTR_I, A, GB_COW_PTR_H) ;
             }
 
         }
@@ -886,7 +880,9 @@ GrB_Info GB_transpose           // C=A', C=(ctype)A' or C=op(A')
             GB_OK (GB_convert_any_to_non_iso (C, false)) ;
         }
 
-        // the positional unary op is applied in-place: C->x = op (C)
+        // the positional unary op is applied in-place: C->x = op (C), so C
+        // must own C->x.  It is new if C was iso, but claim it regardless.
+        GB_OK (GB_cow_own (C, GB_COW_PTR_X, GB_Context_nthreads_max ( ))) ;
         GB_OK (GB_apply_op ((GB_void *) C->x, data_arena, ctype, GB_NON_ISO,
             op, scalar, binop_bind1st, flipij, C, Werk)) ;
 
@@ -906,7 +902,10 @@ GrB_Info GB_transpose           // C=A', C=(ctype)A' or C=op(A')
         if (C->type == op->ztype)
         { 
             // the user-defined index unary op is applied in-place: C->x = op
-            // (C) where the type of C does not change
+            // (C) where the type of C does not change.  T->x may have shared
+            // A->x (the op was not applied during the transpose), and C has
+            // taken it from T, so C must own C->x before it is written.
+            GB_OK (GB_cow_own (C, GB_COW_PTR_X, GB_Context_nthreads_max ( ))) ;
             GB_OK (GB_apply_op ((GB_void *) C->x, data_arena, ctype, GB_NON_ISO,
                 op, scalar, binop_bind1st, flipij, C, Werk)) ;
         }
