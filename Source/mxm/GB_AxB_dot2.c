@@ -135,7 +135,8 @@ GrB_Info GB_AxB_dot2                // C=A'*B or C<#M>=A'*B, dot product method
     { 
         // A = hypershallow version of A_in
         GB_OK (GB_matrix_header_new (&Awork, data_arena, data_arena)) ;
-        A = GB_hyper_shallow (Awork, A_in) ;
+        GB_OK (GB_hyper_shallow (Awork, A_in)) ;
+        A = Awork ;
     }
     else
     { 
@@ -147,7 +148,8 @@ GrB_Info GB_AxB_dot2                // C=A'*B or C<#M>=A'*B, dot product method
     { 
         // B = hypershallow version of B_in
         GB_OK (GB_matrix_header_new (&Bwork, data_arena, data_arena)) ;
-        B = GB_hyper_shallow (Bwork, B_in) ;
+        GB_OK (GB_hyper_shallow (Bwork, B_in)) ;
+        B = Bwork ;
     }
     else
     { 

@@ -80,9 +80,9 @@ bool GB_hyper_hash_need         // return true if A needs a hyper hash
     GrB_Matrix A
 ) ;
 
-GrB_Matrix GB_hyper_shallow         // return C
+GrB_Info GB_hyper_shallow           // construct C
 (
-    GrB_Matrix C,                   // output matrix
+    GrB_Matrix C,                   // output matrix, existing header
     const GrB_Matrix A              // input matrix
 ) ;
 
