@@ -7,15 +7,17 @@
 
 //------------------------------------------------------------------------------
 
-// Create a purely shallow copy C of a matrix A.  No typecasting is done.  If A
-// has zombies or pending tuples, those are finished first.
+// Create a copy C of a matrix A that shares all of its arrays (see
+// GB_cow_view).  No typecasting is done.  If A has zombies or pending
+// tuples, those are finished first.
 
 // The CSR/CSC format of C and A can differ, but they have they same vlen and
 // vdim.  This function is CSR/CSC agnostic, except that C_is_csc is used to
 // set the C->is_csc state in C.  The matrix C has the same iso property as
 // the matrix A.
 
-// Shallow matrices are never passed back to the user.
+// C is a temporary matrix: it is either freed, or transplanted into a result,
+// which copies any array that C views read-only.
 
 // A has any sparsity structure (hypersparse, sparse, bitmap, or full).
 
@@ -57,74 +59,52 @@ GrB_Info GB_shallow_copy    // create a purely shallow matrix
     // allocate the struct for C, but do not allocate C->[p,h,b,i,x].
     // C has the exact same sparsity structure as A.
     #ifdef GB_DEBUG
-    GrB_Info info =
+    GrB_Info info0 =
     #endif
     GB_new (&C, // sparse or hyper, existing header
         A->type, A->vlen, A->vdim, GB_ph_null, C_is_csc,
         GB_sparsity (A), A->hyper_switch, 0,
         A->p_is_32, A->j_is_32, A->i_is_32, header_arena, data_arena) ;
-    ASSERT (info == GrB_SUCCESS) ;
+    ASSERT (info0 == GrB_SUCCESS) ;
 
     //--------------------------------------------------------------------------
-    // make a shallow copy of the vector pointers
+    // C shares all arrays of A, and A->Y
     //--------------------------------------------------------------------------
+
+    // The arrays of A are counted, so C can outlive A, except for an array
+    // that is read-only in A, or not in the data arena of C: C gets a
+    // read-only view of it instead (see GB_cow_view).  The scalars that
+    // describe each array (plen, nvec, nvals, jumbled, iso, ...) are copied
+    // with it.  If A has no entries, only A->p, A->h, and A->Y are shared.
 
     ASSERT (C->magic == GB_MAGIC2) ;    // C not yet initialized
-    C->p_shallow = (A->p != NULL) ;     // C->p not freed when freeing C
-    C->h_shallow = (A->h != NULL) ;     // C->h not freed when freeing C
-    C->p = A->p ;                       // C->p is of size A->plen + 1
-    C->h = A->h ;                       // C->h is of size A->plen
-    C->p_is_32 = A->p_is_32 ;
-    C->j_is_32 = A->j_is_32 ;
-    C->i_is_32 = A->i_is_32 ;
-    C->p_mem = A->p_mem ;
-    C->h_mem = A->h_mem ;
-    C->plen = A->plen ;                 // C and A have the same hyperlist size
-    C->nvec = A->nvec ;
-    GB_nvec_nonempty_set (C, GB_nvec_nonempty_get (A)) ;
-    C->jumbled = A->jumbled ;           // C is jumbled if A is jumbled
+    bool empty = (GB_nnz_max (A) == 0) ;
+    GrB_Info info = GB_cow_view (C, A,
+        empty ? (GB_COW_PTR_P | GB_COW_PTR_H | GB_COW_PTR_Y) : GB_COW_PTR_PHYBIX) ;
+    if (info != GrB_SUCCESS)
+    { 
+        // out of memory
+        GB_phybix_free (C) ;
+        return (info) ;
+    }
+    C->no_hyper_hash = A->no_hyper_hash ;
     C->nvals = A->nvals ;
     C->magic = GB_MAGIC ;
-    C->iso = A->iso ;                   // C has the same iso property as A
-    if (A->iso)
+
+    if (empty)
     { 
-        GB_BURBLE_MATRIX (A, "(iso copy) ") ;
-    }
-
-    //--------------------------------------------------------------------------
-    // make a shallow copy of the A->Y hyper_hash
-    //--------------------------------------------------------------------------
-
-    C->Y = A->Y ;
-    C->Y_shallow = (A->Y != NULL) ;
-    C->no_hyper_hash = A->no_hyper_hash ;
-
-    //--------------------------------------------------------------------------
-    // check for empty matrix
-    //--------------------------------------------------------------------------
-
-    if (GB_nnz_max (A) == 0)
-    { 
-        // C->p and C->h are shallow but the rest is empty
-        C->b = NULL ;
-        C->i = NULL ;
-        C->x = NULL ;
-        C->b_shallow = false ;
-        C->i_shallow = false ;
-        C->x_shallow = false ;
+        // C->p and C->h are shared but the rest is empty
         C->jumbled = false ;
         C->iso = false ;
         ASSERT_MATRIX_OK (C, "C = quick copy of empty A", GB0) ;
         return (GrB_SUCCESS) ;
     }
 
-    //--------------------------------------------------------------------------
-    // make a shallow copy of the pattern and values
-    //--------------------------------------------------------------------------
-
-    C->b = A->b ; C->b_shallow = (A->b != NULL) ; C->b_mem = A->b_mem ;
-    C->i = A->i ; C->i_shallow = (A->i != NULL) ; C->i_mem = A->i_mem ;
-    C->x = A->x ; C->x_shallow = (A->x != NULL) ; C->x_mem = A->x_mem ;
+    C->iso = A->iso ;                   // C has the same iso property as A
+    if (A->iso)
+    { 
+        GB_BURBLE_MATRIX (A, "(iso copy) ") ;
+    }
 
     ASSERT_MATRIX_OK (C, "C = pure shallow (A)", GB0) ;
     return (GrB_SUCCESS) ;
