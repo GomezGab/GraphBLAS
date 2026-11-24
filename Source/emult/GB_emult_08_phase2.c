@@ -9,7 +9,7 @@
 
 // GB_emult_08_phase2 computes C=A.*B, C<M>=A.*B, or C<!M>=A.*B.  It is
 // preceded first by GB_emult_08_phase0, which finds the list of vectors of
-// C to compute (Ch, either NULL, or a shallow copy of A->h, B->h, or M->h) and
+// C to compute (Ch, either NULL, or the array A->h, B->h, or M->h) and
 // their location in M, A, and B (C_to_[MAB]).  Next, GB_emult_08_phase1 counts
 // the entries in each vector C(:,j) and computes Cp.
 
@@ -157,7 +157,7 @@ GrB_Info GB_emult_08_phase2             // C=A.*B or C<M>=A.*B
     if (info != GrB_SUCCESS)
     { 
         // out of memory; caller must free C_to_M, C_to_A, C_to_B
-        // Ch must not be freed since Ch is always shallow
+        // Ch must not be freed since it belongs to M, A, or B
         GB_FREE_MEMORY (Cp_handle, Cp_mem) ;
         return (info) ;
     }
@@ -175,9 +175,12 @@ GrB_Info GB_emult_08_phase2             // C=A.*B or C<M>=A.*B
     // add Ch as the hypersparse list for C, from GB_emult_08_phase0
     if (C_is_hyper)
     { 
-        // C->h is currently shallow; a copy is made at the end
-        C->h = (void *) Ch ; C->h_mem = Ch_mem ;
-        C->h_shallow = true ;
+        // Ch is M->h, A->h, or B->h; C shares it with that matrix (see
+        // GB_cow_view).  C->Y is not shared: C builds its own if needed.
+        GrB_Matrix H = (M != NULL && Ch == M->h) ? M :
+                       ((Ch == A->h) ? A : B) ;
+        ASSERT (Ch == H->h && Cj_is_32 == H->j_is_32) ;
+        GB_cow_view_to (C, GB_COW_PTR_H, H, GB_COW_PTR_H) ;
         C->nvec = Cnvec ;
     }
 

@@ -422,84 +422,21 @@ GrB_Info GB_ewise                   // C<M> = accum (C, A+B) or A.*B
         // T<any mask> = A.*B
         //----------------------------------------------------------------------
 
-        // T can be returned with shallow components derived from its inputs A1
-        // and/or B1.  In particular, if T is hypersparse, T->h may be a
-        // shallow copy of A1->h, B1->h, or M1->h.  T is hypersparse if any
-        // matrix A1, B1, or M1 are hypersparse.  Internally, T->h always
-        // starts as a shallow copy of A1->h, B1->h, or M1->h, but it may be
-        // pruned by GB_hyper_prune, and thus no longer shallow.
+        // If T is hypersparse, T->h starts out shared with A1->h, B1->h, or
+        // M1->h (any of which may be a temporary transpose, AT, BT, or MT),
+        // and it may then be pruned by GB_hyper_prune.  The block is counted
+        // (see GB_cow_view), so T keeps it when AT, BT, and MT are freed.
 
         GB_OK (GB_emult (T, T_type, T_is_csc, M1, Mask_struct, Mask_comp,
             &mask_applied, A1, B1, op, flipij, C_pji_controls, Werk)) ;
 
-        //----------------------------------------------------------------------
-        // transplant shallow content from AT, BT, or MT
-        //----------------------------------------------------------------------
-
-        // If T is hypersparse, T->h is always a shallow copy of A1->h, B1->h,
-        // or M1->h.  Any of the three matrices A1, B1, or M1 may be temporary
-        // transposes, AT, BT, and MT respectively.  If T->h is a shallow cpoy
-        // of a temporary matrix, then change the ownership of the T->h array,
-        // from the temporary matrix into T, so that T->h is not freed when AT,
-        // BT, and MT are freed.
-
-        // GB_transpose can return all kinds of shallow components, particularly
-        // when transposing vectors.  It can return AT->h as shallow copy of
-        // A->i, for example.
-
-        if (T->h_shallow)
-        {
-            // T->h is shallow and T is hypersparse
-            ASSERT (GB_IS_HYPERSPARSE (T)) ;
-
-            // one of A1, B1, or M1 is hypersparse
-            ASSERT (GB_IS_HYPERSPARSE (A1) || GB_IS_HYPERSPARSE (B1) ||
-                    GB_IS_HYPERSPARSE (M1))
-            if (A_transpose && T->h == A1->h)
-            { 
-                // A1 is the temporary matrix AT.  AT->h might itself be a
-                // shallow copy of A->h or A->i, from GB_transpose.
-                ASSERT (A1 == AT) ;
-                // AT is a temporary whose arrays are never counted, so only
-                // the ownership flag moves
-                ASSERT (AT->h_refs == NULL && T->h_refs == NULL) ;
-                T->h_shallow = AT->h_shallow ;
-                T->h_mem = AT->h_mem ;
-                AT->h_shallow = true ;
-            }
-            else if (B_transpose && T->h == B1->h)
-            { 
-                // B1 is the temporary matrix BT.  BT->h might itself be a
-                // shallow copy of B->h or B->i, from GB_transpose.
-                ASSERT (B1 == BT) ;
-                // BT is a temporary whose arrays are never counted, so only
-                // the ownership flag moves
-                ASSERT (BT->h_refs == NULL && T->h_refs == NULL) ;
-                T->h_shallow = BT->h_shallow ;
-                T->h_mem = BT->h_mem ;
-                BT->h_shallow = true ;
-            }
-            else if (M_transpose && T->h == M1->h)
-            { 
-                // M1 is the temporary matrix MT.  MT->h might itself be a
-                // shallow copy of M->h or M->i, from GB_transpose.
-                ASSERT (M1 == MT) ;
-                // MT is a temporary whose arrays are never counted, so only
-                // the ownership flag moves
-                ASSERT (MT->h_refs == NULL && T->h_refs == NULL) ;
-                T->h_shallow = MT->h_shallow ;
-                T->h_mem = MT->h_mem ;
-                MT->h_shallow = true ;
-            }
-
-            // T->h may still be shallow, but if so, it is a shallow copy of
-            // some component of the user input matrices A, B, or M, and must
-            // remain shallow.  A deep copy of it will be made when T->h is
-            // transplanted into the result C.
-            ASSERT (GB_IMPLIES (T->h_shallow,
-                (T->h == A1->h || T->h == B1->h ||
-                 (M1 != NULL && T->h == M1->h)))) ;
-        }
+        // T->h can be read-only only if it is a view of a read-only array of
+        // the input A, B, or M (AT, BT, and MT are in the data arena of T, so
+        // their own arrays are always counted), and those outlive T
+        ASSERT (GB_IMPLIES (T->h != NULL && T->h_shallow,
+            (!A_transpose || T->h != AT->h || AT->h_shallow) &&
+            (!B_transpose || T->h != BT->h || BT->h_shallow) &&
+            (!M_transpose || T->h != MT->h || MT->h_shallow))) ;
     }
 
     //--------------------------------------------------------------------------
