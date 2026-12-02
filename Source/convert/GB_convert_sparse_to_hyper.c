@@ -69,8 +69,6 @@ GrB_Info GB_convert_sparse_to_hyper // convert from sparse to hypersparse
         ASSERT (A->nvec == A->plen && A->plen == n) ;
 
         GB_Ap_DECLARE (Ap_old, const) ; GB_Ap_PTR (Ap_old, A) ;
-        uint64_t Ap_old_mem = A->p_mem ;
-        bool Ap_old_shallow = A->p_shallow ;
 
         GB_WERK_DECLARE (Count, int64_t, mem) ;
         GB_WERK_PUSH (Count, ntasks+1, int64_t) ;
@@ -127,17 +125,6 @@ GrB_Info GB_convert_sparse_to_hyper // convert from sparse to hypersparse
         GB_IPTR (Ah_new, A->j_is_32) ;
 
         //----------------------------------------------------------------------
-        // transplant the new A->p and A->h into the matrix
-        //----------------------------------------------------------------------
-
-        A->plen = plen_new ;
-        A->nvec = nvec_nonempty ;
-        A->p = Ap_new ; A->p_mem = Ap_new_mem ;
-        A->h = Ah_new ; A->h_mem = Ah_new_mem ;
-        A->p_shallow = false ;
-        A->h_shallow = false ;
-
-        //----------------------------------------------------------------------
         // construct the new hyperlist in the new A->p and A->h
         //----------------------------------------------------------------------
 
@@ -164,17 +151,24 @@ GrB_Info GB_convert_sparse_to_hyper // convert from sparse to hypersparse
 
         // Ap_new [nvec_nonempty] = anz ;
         GB_ISET (Ap_new, nvec_nonempty, anz) ;
+
+        //----------------------------------------------------------------------
+        // transplant the new A->p and A->h into the matrix
+        //----------------------------------------------------------------------
+
+        // The old A->p is dropped: it is freed unless it is shallow, or shared
+        // with another matrix.  A->h and A->Y do not exist, since A is sparse.
+        A->plen = plen_new ;
+        A->nvec = nvec_nonempty ;
+        GB_cow_adopt (A, GB_COW_PTR_P, &Ap_new, Ap_new_mem) ;
+        GB_cow_adopt (A, GB_COW_PTR_H, &Ah_new, Ah_new_mem) ;
         A->magic = GB_MAGIC ;
 
         //----------------------------------------------------------------------
-        // free workspace, and free the old A->p unless it's shallow
+        // free workspace
         //----------------------------------------------------------------------
 
         GB_WERK_POP (Count, int64_t) ;
-        if (!Ap_old_shallow)
-        { 
-            GB_FREE_MEMORY (&Ap_old, Ap_old_mem) ;
-        }
 
         //----------------------------------------------------------------------
         // A is now hypersparse, but A->Y is not yet constructed

@@ -151,16 +151,12 @@ GrB_Info GB_Vector_diag     // extract a diagonal from a matrix, as a vector
     if (k >= 0)
     { 
         // transplant T->i into V->i
-        V->i = T->i ;
-        V->i_mem = T->i_mem ;
-        T->i_shallow = true ;
+        GB_cow_steal_to ((GrB_Matrix) V, GB_COW_PTR_I, T, GB_COW_PTR_I) ;
     }
     else
     { 
         // transplant T->h into V->i
-        V->i = T->h ;
-        V->i_mem = T->h_mem ;
-        T->h_shallow = true ;
+        GB_cow_steal_to ((GrB_Matrix) V, GB_COW_PTR_I, T, GB_COW_PTR_H) ;
     }
 
     //--------------------------------------------------------------------------
@@ -172,9 +168,7 @@ GrB_Info GB_Vector_diag     // extract a diagonal from a matrix, as a vector
     if (vcode == acode)
     { 
         // transplant T->x into V->x
-        V->x = T->x ;
-        V->x_mem = T->x_mem ;
-        T->x = NULL ;
+        GB_cow_steal_to ((GrB_Matrix) V, GB_COW_PTR_X, T, GB_COW_PTR_X) ;
     }
     else
     {

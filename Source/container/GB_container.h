@@ -57,6 +57,37 @@ GrB_Info GB_vector_unload
     GB_Werk Werk
 ) ;
 
+// GB_vector_load_from: the same as GB_vector_load, except that the content of
+// V comes from an array of a matrix A instead of a raw C array.  The array is
+// moved from A into V->x, with its reference counter if it has one, and
+// becomes absent in A.  The read-only flag of the array moves with it.
+void GB_vector_load_from
+(
+    // input/output:
+    GrB_Vector V,           // vector to load
+    GrB_Matrix A,           // matrix that gives up one of its arrays
+    // input:
+    int which,              // a single array of A, not GB_COW_PTR_Y
+    GrB_Type type,          // type of the array
+    uint64_t n              // # of entries in the array
+) ;
+
+// GB_vector_unload_into: the same as GB_vector_unload, except that V->x is
+// moved into an array of a matrix A instead of being returned as a raw C
+// array.  The reference counter and read-only flag move with it.
+GrB_Info GB_vector_unload_into
+(
+    // input/output:
+    GrB_Vector V,           // vector to unload
+    GrB_Matrix A,           // matrix that receives V->x as one of its arrays
+    // input:
+    int which,              // a single array of A, not GB_COW_PTR_Y
+    // output:
+    GrB_Type *type,         // type of V
+    uint64_t *n,            // # of entries in V
+    GB_Werk Werk
+) ;
+
 GrB_Info GB_unload_into_container   // GrB_Matrix -> GxB_Container
 (
     GrB_Matrix A,               // matrix to unload into the Container

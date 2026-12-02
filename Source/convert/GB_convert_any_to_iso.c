@@ -49,13 +49,11 @@ GrB_Info GB_convert_any_to_iso // convert non-iso matrix to iso
         // free the old A->x and allocate the new A->x
         //----------------------------------------------------------------------
 
-        if (!A->x_shallow)
-        { 
-            // free the old space
-            GB_FREE_MEMORY (&(A->x), A->x_mem) ;
-        }
+        // let go of the old space
+        GB_cow_drop (A, GB_COW_PTR_X) ;
 
         // allocate the new space
+        A->x_mem = GB_mem (A->data_arena, 0) ;
         A->x = GB_MALLOC_MEMORY (1, asize, &(A->x_mem)) ;
         A->x_shallow = false ;
         if (A->x == NULL)

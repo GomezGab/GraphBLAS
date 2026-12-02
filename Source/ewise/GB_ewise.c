@@ -441,6 +441,9 @@ GrB_Info GB_ewise                   // C<M> = accum (C, A+B) or A.*B
                 // A1 is the temporary matrix AT.  AT->h might itself be a
                 // shallow copy of A->h or A->i, from GB_transpose.
                 ASSERT (A1 == AT) ;
+                // AT is a temporary whose arrays are never counted, so only
+                // the ownership flag moves
+                ASSERT (AT->h_refs == NULL && T->h_refs == NULL) ;
                 T->h_shallow = AT->h_shallow ;
                 T->h_mem = AT->h_mem ;
                 AT->h_shallow = true ;
@@ -450,6 +453,9 @@ GrB_Info GB_ewise                   // C<M> = accum (C, A+B) or A.*B
                 // B1 is the temporary matrix BT.  BT->h might itself be a
                 // shallow copy of B->h or B->i, from GB_transpose.
                 ASSERT (B1 == BT) ;
+                // BT is a temporary whose arrays are never counted, so only
+                // the ownership flag moves
+                ASSERT (BT->h_refs == NULL && T->h_refs == NULL) ;
                 T->h_shallow = BT->h_shallow ;
                 T->h_mem = BT->h_mem ;
                 BT->h_shallow = true ;
@@ -459,6 +465,9 @@ GrB_Info GB_ewise                   // C<M> = accum (C, A+B) or A.*B
                 // M1 is the temporary matrix MT.  MT->h might itself be a
                 // shallow copy of M->h or M->i, from GB_transpose.
                 ASSERT (M1 == MT) ;
+                // MT is a temporary whose arrays are never counted, so only
+                // the ownership flag moves
+                ASSERT (MT->h_refs == NULL && T->h_refs == NULL) ;
                 T->h_shallow = MT->h_shallow ;
                 T->h_mem = MT->h_mem ;
                 MT->h_shallow = true ;

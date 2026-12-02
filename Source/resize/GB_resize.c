@@ -178,8 +178,14 @@ GrB_Info GB_resize              // change the size of a matrix
         {
             if (in_place)
             { 
-                // reallocate A->x in-place; no data movement needed
-                GB_REALLOC_MEMORY (A->x, nzmax_new, asize, &(A->x_mem), &ok) ;
+                // reallocate A->x in-place; no data movement needed.  A->x
+                // must be held by A alone before it can be reallocated.
+                ok = (GB_cow_own (A, GB_COW_PTR_X, 1) == GrB_SUCCESS) ;
+                if (ok)
+                { 
+                    GB_REALLOC_MEMORY (A->x, nzmax_new, asize, &(A->x_mem),
+                        &ok) ;
+                }
             }
             else
             { 
@@ -256,9 +262,8 @@ GrB_Info GB_resize              // change the size of a matrix
                         memcpy (pdest, psrc, vlen_new * asize) ;
                     }
                 }
-                GB_FREE_MEMORY (&Ax_old, A->x_mem) ;
-                A->x = Ax_new ; A->x_mem = Ax_new_mem ;
-                Ax_new = NULL ;
+                // the old A->x is freed unless it is shared
+                GB_cow_adopt (A, GB_COW_PTR_X, (void **) &Ax_new, Ax_new_mem) ;
             }
 
             //------------------------------------------------------------------
@@ -282,9 +287,8 @@ GrB_Info GB_resize              // change the size of a matrix
                     anvals += ab ;
                 }
                 A->nvals = anvals ;
-                GB_FREE_MEMORY (&Ab_old, A->b_mem) ;
-                A->b = Ab_new ; A->b_mem = Ab_new_mem ;
-                Ab_new = NULL ;
+                // the old A->b is freed unless it is shared
+                GB_cow_adopt (A, GB_COW_PTR_B, (void **) &Ab_new, Ab_new_mem) ;
             }
         }
 

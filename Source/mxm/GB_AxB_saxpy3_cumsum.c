@@ -190,9 +190,8 @@ GB_CALLBACK_SAXPY3_CUMSUM_PROTO (GB_AxB_saxpy3_cumsum)
         GB_cast_int (Cp_new, GB_UINT64_code, data_arena,
                      Cp, GB_UINT32_code, GB_arena (C->p_mem),
                      cnvec+1, nth) ;
-        GB_FREE_MEMORY (&Cp, C->p_mem) ;
-        C->p = Cp_new ;
-        C->p_mem = Cp_new_mem ;
+        GB_cow_adopt (C, GB_COW_PTR_P, &Cp_new, Cp_new_mem) ;
+        Cp = NULL ;
         C->p_is_32 = false ;
         // redo the cumsum (this will always succeed)
         GB_cumsum (C->p, false, cnvec, &nvec_nonempty, nth, data_arena, Werk) ;

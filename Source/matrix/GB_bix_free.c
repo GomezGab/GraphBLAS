@@ -39,30 +39,10 @@ void GB_bix_free                // free A->b, A->i, and A->x of a matrix
     ASSERT (GB_PENDING_OK (A)) ;
     ASSERT (GB_JUMBLED_OK (A)) ;
 
-    // free A->b unless it is shallow
-    if (!A->b_shallow)
-    { 
-        GB_FREE_MEMORY (&(A->b), A->b_mem) ;
-    }
-    A->b = NULL ; A->b_mem = 0 ;
-    A->b_shallow = false ;
-
-    // free A->i unless it is shallow
-    if (!A->i_shallow)
-    { 
-        GB_FREE_MEMORY (&(A->i), A->i_mem) ;
-    }
-    A->i = NULL ; A->i_mem = 0 ;
-    A->i_shallow = false ;
-
-    // free A->x unless it is shallow
-    if (!A->x_shallow)
-    { 
-        GB_FREE_MEMORY (&(A->x), A->x_mem) ;
-    }
-    // GB_nnz_max (A) will report zero if A->x is NULL:
-    A->x = NULL ; A->x_mem = 0 ;
-    A->x_shallow = false ;
+    // let go of A->b, A->i, and A->x: each is freed unless it is shallow, or
+    // shared with another matrix.  GB_nnz_max (A) will report zero, since
+    // A->x is now NULL.
+    GB_cow_drop (A, GB_COW_PTR_B | GB_COW_PTR_I | GB_COW_PTR_X) ;
     A->iso = false ;
 
     A->nvals = 0 ;

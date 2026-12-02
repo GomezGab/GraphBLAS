@@ -101,21 +101,18 @@ GrB_Info GB_convert_bitmap_to_sparse    // convert matrix from bitmap to sparse
     // free prior content of A and transplant the new content
     //--------------------------------------------------------------------------
 
-    bool Cx_shallow = false ;
-    if (A_iso)
+    // A is bitmap, so it has only A->b and A->x.  A->b is freed.  If A is
+    // iso, A->x stays in place, with its reference counter if it has one;
+    // otherwise it is replaced with Cx.
+    ASSERT (A->p == NULL && A->h == NULL && A->i == NULL && A->Y == NULL) ;
+    ASSERT (!GB_PENDING (A) && !GB_ZOMBIES (A) && !GB_JUMBLED (A)) ;
+    GB_cow_drop (A, GB_COW_PTR_B) ;
+    GB_cow_adopt (A, GB_COW_PTR_P, &Cp, Cp_mem) ;
+    GB_cow_adopt (A, GB_COW_PTR_I, &Ci, Ci_mem) ;
+    if (!A_iso)
     { 
-        // A is iso.  Remove A->x from the matrix so it is not freed by
-        // GB_phybix_free; it is transplanted back again just below.
-        Cx = A->x ;
-        Cx_mem = A->x_mem ;
-        Cx_shallow = A->x_shallow ;
-        A->x = NULL ;
+        GB_cow_adopt (A, GB_COW_PTR_X, &Cx, Cx_mem) ;
     }
-
-    GB_phybix_free (A) ;        // clears A->nvals
-    A->p = Cp ; A->p_mem = Cp_mem ; A->p_shallow = false ;
-    A->i = Ci ; A->i_mem = Ci_mem ; A->i_shallow = false ;
-    A->x = Cx ; A->x_mem = Cx_mem ; A->x_shallow = Cx_shallow ;
     A->p_is_32 = Cp_is_32 ;
     A->j_is_32 = Cj_is_32 ;
     A->i_is_32 = Ci_is_32 ;

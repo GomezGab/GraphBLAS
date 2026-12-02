@@ -34,13 +34,9 @@ void GB_phy_free                // free A->p, A->h, and A->Y of a matrix
     // free A->p, A->h, and A->Y
     //--------------------------------------------------------------------------
 
-    // free A->p unless it is shallow
-    if (!A->p_shallow)
-    { 
-        GB_FREE_MEMORY (&(A->p), A->p_mem) ;
-    }
-    A->p = NULL ; A->p_mem = 0 ;
-    A->p_shallow = false ;
+    // let go of A->p: it is freed unless it is shallow, or shared with
+    // another matrix
+    GB_cow_drop (A, GB_COW_PTR_P) ;
 
     // free A->h and A->Y
     GB_hy_free (A) ;

@@ -65,3 +65,25 @@ void GB_vector_load
     V->magic = GB_MAGIC ;
 }
 
+//------------------------------------------------------------------------------
+// GB_vector_load_from: load an array of a matrix into a dense GrB_Vector
+//------------------------------------------------------------------------------
+
+void GB_vector_load_from
+(
+    // input/output:
+    GrB_Vector V,           // vector to load
+    GrB_Matrix A,           // matrix that gives up one of its arrays
+    // input:
+    int which,              // a single array of A, not GB_COW_PTR_Y
+    GrB_Type type,          // type of the array
+    uint64_t n              // # of entries in the array
+)
+{
+    // load nothing, so that V gets its type, length, and format, and then
+    // move the array of A into V->x (its mem state, read-only flag, and
+    // reference counter move with it)
+    void *nothing = NULL ;
+    GB_vector_load (V, &nothing, type, n, 0, false) ;
+    GB_cow_steal_to ((GrB_Matrix) V, GB_COW_PTR_X, A, which) ;
+}

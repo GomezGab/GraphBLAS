@@ -272,12 +272,11 @@ GrB_Info GB_convert_hyper_to_sparse // convert hypersparse to sparse
         GB_phy_free (A) ;
 
         // transplant the new vector pointers; matrix is no longer hypersparse
-        A->p = Ap_new ; A->p_mem = Ap_new_mem ;
-        A->h = NULL ;
+        GB_cow_adopt (A, GB_COW_PTR_P, &Ap_new, Ap_new_mem) ;
+        ASSERT (A->h == NULL && A->h_refs == NULL) ;
         A->nvec = n ;
         GB_nvec_nonempty_set (A, nvec_nonempty) ;
         A->plen = n ;
-        A->p_shallow = false ;
         A->h_shallow = false ;
         A->nvals = anz ;
     }

@@ -318,19 +318,18 @@ GrB_Info GB_transpose           // C=A', C=(ctype)A' or C=op(A')
         if (T_cheap)
         {
             // no work to do.  Transposing does not change A->b or A->x
-            T->b = A->b ; T->b_mem = A->b_mem ;
-            T->x = A->x ; T->x_mem = A->x_mem ;
             if (in_place)
             { 
-                // transplant A->b and A->x into T
-                T->b_shallow = A->b_shallow ;
-                T->x_shallow = A->x_shallow ;
-                A->b = NULL ;
-                A->x = NULL ;
+                // transplant A->b and A->x into T, with their reference
+                // counters if they are shared with another matrix
+                GB_cow_steal_to (T, GB_COW_PTR_B, A, GB_COW_PTR_B) ;
+                GB_cow_steal_to (T, GB_COW_PTR_X, A, GB_COW_PTR_X) ;
             }
             else
             { 
                 // T is a purely shallow copy of A 
+                T->b = A->b ; T->b_mem = A->b_mem ;
+                T->x = A->x ; T->x_mem = A->x_mem ;
                 T->b_shallow = (A->b != NULL) ;
                 T->x_shallow = true ;
             }
@@ -427,16 +426,15 @@ GrB_Info GB_transpose           // C=A', C=(ctype)A' or C=op(A')
         { 
             // no type change; numerical values of T are a shallow copy of A.
             ASSERT (!allocate_Tx) ;
-            T->x = A->x ; T->x_mem = A->x_mem ;
             if (in_place)
             {
                 // transplant A->x as T->x
-                T->x_shallow = A->x_shallow ;
-                A->x = NULL ;
+                GB_cow_steal_to (T, GB_COW_PTR_X, A, GB_COW_PTR_X) ;
             }
             else
             {
                 // T->x is a shallow copy of A->x
+                T->x = A->x ; T->x_mem = A->x_mem ;
                 T->x_shallow = true ;
             }
         }
@@ -445,16 +443,15 @@ GrB_Info GB_transpose           // C=A', C=(ctype)A' or C=op(A')
         // T is a hypersparse 1-by-avlen matrix
 
         // transplant or shallow-copy A->i as the new T->h
-        T->h = A->i ; T->h_mem = A->i_mem ;
         if (in_place)
         { 
             // transplant A->i as T->h
-            T->h_shallow = A->i_shallow ;
-            A->i = NULL ;
+            GB_cow_steal_to (T, GB_COW_PTR_H, A, GB_COW_PTR_I) ;
         }
         else
         { 
             // T->h is a shallow copy of A->i
+            T->h = A->i ; T->h_mem = A->i_mem ;
             T->h_shallow = true ;
         }
 
@@ -590,16 +587,15 @@ GrB_Info GB_transpose           // C=A', C=(ctype)A' or C=op(A')
         { 
             // no type change; numerical values of T are a shallow copy of A.
             ASSERT (!allocate_Tx) ;
-            T->x = A->x ; T->x_mem = A->x_mem ;
             if (in_place)
             { 
                 // transplant A->x as T->x
-                T->x_shallow = A->x_shallow ;
-                A->x = NULL ;
+                GB_cow_steal_to (T, GB_COW_PTR_X, A, GB_COW_PTR_X) ;
             }
             else
             { 
                 // T->x is a shallow copy of A->x
+                T->x = A->x ; T->x_mem = A->x_mem ;
                 T->x_shallow = true ;
             }
         }
@@ -615,16 +611,15 @@ GrB_Info GB_transpose           // C=A', C=(ctype)A' or C=op(A')
             // each non-empty vector in A becomes an entry in T
             //------------------------------------------------------------------
 
-            T->i = A->h ; T->i_mem = A->h_mem ;
             if (in_place)
             { 
                 // transplant A->h as T->i
-                T->i_shallow = A->h_shallow ;
-                A->h = NULL ;
+                GB_cow_steal_to (T, GB_COW_PTR_I, A, GB_COW_PTR_H) ;
             }
             else
             { 
                 // T->i is a shallow copy of A->h
+                T->i = A->h ; T->i_mem = A->h_mem ;
                 T->i_shallow = true ;
             }
 
@@ -943,9 +938,7 @@ GrB_Info GB_transpose           // C=A', C=(ctype)A' or C=op(A')
             GB_OK (GB_apply_op (Cx_new, data_arena, ctype, GB_NON_ISO, op,
                 scalar, false, flipij, C, Werk)) ;
             // transplant Cx_new as C->x and finalize the type of C
-            GB_FREE_MEMORY (&(C->x), C->x_mem) ;
-            C->x = Cx_new ;
-            C->x_mem = Cx_mem ;
+            GB_cow_adopt (C, GB_COW_PTR_X, (void **) &Cx_new, Cx_mem) ;
             C->type = ctype ;
             C->iso = false ;
         }

@@ -65,8 +65,8 @@ GrB_Info GB_convert_full_to_sparse      // convert matrix from full to sparse
         return (GrB_OUT_OF_MEMORY) ;
     }
 
-    A->p = Ap ; A->p_mem = Ap_mem ;
-    A->i = Ai ; A->i_mem = Ai_mem ;
+    GB_cow_adopt (A, GB_COW_PTR_P, &Ap, Ap_mem) ;
+    GB_cow_adopt (A, GB_COW_PTR_I, &Ai, Ai_mem) ;
     A->p_is_32 = Ap_is_32 ;
     A->j_is_32 = Aj_is_32 ;
     A->i_is_32 = Ai_is_32 ;
@@ -87,6 +87,9 @@ GrB_Info GB_convert_full_to_sparse      // convert matrix from full to sparse
     // fill the A->p and A->i pattern
     //--------------------------------------------------------------------------
 
+    // Ap and Ai were moved into A (and set to NULL) by GB_cow_adopt above
+    Ap = A->p ;
+    Ai = A->i ;
     GB_IDECL (Ap, , u) ; GB_IPTR (Ap, Ap_is_32) ;
     GB_IDECL (Ai, , u) ; GB_IPTR (Ai, Ai_is_32) ;
 

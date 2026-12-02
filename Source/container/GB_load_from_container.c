@@ -112,8 +112,8 @@ GrB_Info GB_load_from_container // GxB_Container -> GrB_Matrix
             //------------------------------------------------------------------
 
             // load A->p
-            GB_OK (GB_vector_unload (Container->p, &(A->p), &Ap_type,
-                &plen1, &(A->p_mem), &(A->p_shallow), Werk)) ;
+            GB_OK (GB_vector_unload_into (Container->p, A, GB_COW_PTR_P,
+                &Ap_type, &plen1, Werk)) ;
             ok = GB_type_ok (Ap_type) ;
 
             // load or create A->h
@@ -133,8 +133,8 @@ GrB_Info GB_load_from_container // GxB_Container -> GrB_Matrix
             }
             else
             { 
-                GB_OK (GB_vector_unload (Container->h, &(A->h), &Ah_type,
-                    &plen, &(A->h_mem), &(A->h_shallow), Werk)) ;
+                GB_OK (GB_vector_unload_into (Container->h, A, GB_COW_PTR_H,
+                &Ah_type, &plen, Werk)) ;
             }
             ok = ok && GB_type_ok (Ah_type) ;
 
@@ -146,8 +146,8 @@ GrB_Info GB_load_from_container // GxB_Container -> GrB_Matrix
             GB_vector_reset (Container->b) ;
 
             // load A->i
-            GB_OK (GB_vector_unload (Container->i, &(A->i), &Ai_type,
-                &Ai_len, &(A->i_mem), &(A->i_shallow), Werk)) ;
+            GB_OK (GB_vector_unload_into (Container->i, A, GB_COW_PTR_I,
+                &Ai_type, &Ai_len, Werk)) ;
             ok = ok && GB_type_ok (Ai_type) ;
 
             // define plen, nvec, and jumbled
@@ -171,8 +171,8 @@ GrB_Info GB_load_from_container // GxB_Container -> GrB_Matrix
             //------------------------------------------------------------------
 
             // load A->p
-            GB_OK (GB_vector_unload (Container->p, &(A->p), &Ap_type,
-                &plen1, &(A->p_mem), &(A->p_shallow), Werk)) ;
+            GB_OK (GB_vector_unload_into (Container->p, A, GB_COW_PTR_P,
+                &Ap_type, &plen1, Werk)) ;
             ok = GB_type_ok (Ap_type) ;
 
             // clear Container->h, Y, and b
@@ -181,8 +181,8 @@ GrB_Info GB_load_from_container // GxB_Container -> GrB_Matrix
             GB_vector_reset (Container->b) ;
 
             // load A->i
-            GB_OK (GB_vector_unload (Container->i, &(A->i), &Ai_type,
-                &Ai_len, &(A->i_mem), &(A->i_shallow), Werk)) ;
+            GB_OK (GB_vector_unload_into (Container->i, A, GB_COW_PTR_I,
+                &Ai_type, &Ai_len, Werk)) ;
             ok = ok && GB_type_ok (Ai_type) ;
 
             // define plen, nvec, and jumbled
@@ -210,8 +210,8 @@ GrB_Info GB_load_from_container // GxB_Container -> GrB_Matrix
             GB_Matrix_free (&(Container->Y)) ;
 
             // load A->b
-            GB_OK (GB_vector_unload (Container->b, (void **) &(A->b), &Ab_type,
-                &Ab_len, &(A->b_mem), &(A->b_shallow), Werk)) ;
+            GB_OK (GB_vector_unload_into (Container->b, A, GB_COW_PTR_B,
+                &Ab_type, &Ab_len, Werk)) ;
 
             // clear Container->i
             GB_vector_reset (Container->i) ;
@@ -250,8 +250,8 @@ GrB_Info GB_load_from_container // GxB_Container -> GrB_Matrix
     }
 
     // load A->x
-    GB_OK (GB_vector_unload (Container->x, &(A->x), &(A->type),
-        &Ax_len, &(A->x_mem), &(A->x_shallow), Werk)) ;
+    GB_OK (GB_vector_unload_into (Container->x, A, GB_COW_PTR_X,
+                &(A->type), &Ax_len, Werk)) ;
 
     // define the integer types
     A->p_is_32 = (Ap_type == GrB_UINT32 || Ap_type == GrB_INT32) ;

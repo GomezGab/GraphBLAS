@@ -52,9 +52,20 @@ GrB_Info GB_extractTuples_prep
     // remove V->x and free all other content
     //--------------------------------------------------------------------------
 
-    void *Vx = V->x_shallow ? NULL : V->x ;
-    uint64_t Vx_mem = V->x_shallow ? mem : V->x_mem ;
-    V->x = NULL ;
+    // V->x is reused (and overwritten) only if V holds it alone: it is not
+    // reused if it is read-only, or shared with another matrix
+    void *Vx = NULL ;
+    uint64_t Vx_mem = mem ;
+    if (!V->x_shallow && !GB_cow_is_shared ((GrB_Matrix) V, GB_COW_PTR_X))
+    { 
+        // this cannot fail, since V->x is not shared
+        bool readonly ;
+        #ifdef GB_DEBUG
+        GrB_Info info =
+        #endif
+        GB_cow_unload ((GrB_Matrix) V, GB_COW_PTR_X, &Vx, &Vx_mem, &readonly) ;
+        ASSERT (info == GrB_SUCCESS && !readonly) ;
+    }
     GB_phybix_free ((GrB_Matrix) V) ;
 
     //--------------------------------------------------------------------------

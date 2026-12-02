@@ -206,7 +206,7 @@ GrB_Info GB_bitmap_expand_to_hyper
     C->i_is_32 = Ci_is_32 ;
 
     // free the bitmap, if present
-    GB_FREE_MEMORY ((&C->b), C->b_mem) ;
+    GB_cow_drop (C, GB_COW_PTR_B) ;
 
     // C is now sparse or hypersparse
     ASSERT_MATRIX_OK (C, "C expanded from bitmap/full to hyper", GB0) ;

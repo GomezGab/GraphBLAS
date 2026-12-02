@@ -207,13 +207,8 @@ GrB_Info GB_convert_int     // convert the integers of a matrix
                      A->p  , p_is_32     ? GB_UINT32_code : GB_UINT64_code,
                      GB_arena (A->p_mem),
                      plen+1, nthreads_max) ;
-        if (!A->p_shallow)
-        { 
-            GB_FREE_MEMORY (&(A->p), A->p_mem) ;
-        }
-        A->p = Ap_new ;
-        A->p_mem = Ap_new_mem ;
-        A->p_shallow = false ;
+        // the old A->p is freed unless it is shallow or shared
+        GB_cow_adopt (A, GB_COW_PTR_P, &Ap_new, Ap_new_mem) ;
     }
 
     A->p_is_32 = p_is_32_new ;
@@ -241,13 +236,7 @@ GrB_Info GB_convert_int     // convert the integers of a matrix
             GB_cast_int (Ai_new, icode_new, data_arena,
                         A->i, icode, GB_arena (A->i_mem),
                         anz, nthreads_max) ;
-            if (!A->i_shallow)
-            { 
-                GB_FREE_MEMORY (&(A->i), A->i_mem) ;
-            }
-            A->i = Ai_new ;
-            A->i_mem = Ai_new_mem ;
-            A->i_shallow = false ;
+            GB_cow_adopt (A, GB_COW_PTR_I, &Ai_new, Ai_new_mem) ;
         }
 
         //----------------------------------------------------------------------
@@ -286,13 +275,7 @@ GrB_Info GB_convert_int     // convert the integers of a matrix
             GB_cast_int (Ah_new, ucode_new, data_arena,
                          A->h, ucode, GB_arena (A->h_mem),
                          plen, nthreads_max) ;
-            if (!A->h_shallow)
-            { 
-                GB_FREE_MEMORY (&(A->h), A->h_mem) ;
-            }
-            A->h = Ah_new ;
-            A->h_mem = Ah_new_mem ;
-            A->h_shallow = false ;
+            GB_cow_adopt (A, GB_COW_PTR_H, &Ah_new, Ah_new_mem) ;
         }
 
         //----------------------------------------------------------------------
@@ -315,13 +298,7 @@ GrB_Info GB_convert_int     // convert the integers of a matrix
             GB_cast_int (Yp_new, ucode_new, data_arena,
                          Y->p, ucode, GB_arena (Y->p_mem),
                          yplen+1, nthreads_max);
-            if (!Y->p_shallow)
-            { 
-                GB_FREE_MEMORY (&(Y->p), Y->p_mem) ;
-            }
-            Y->p = Yp_new ;
-            Y->p_mem = Yp_new_mem ;
-            Y->p_shallow = false ;
+            GB_cow_adopt (Y, GB_COW_PTR_P, &Yp_new, Yp_new_mem) ;
             Y->p_is_32 = j_is_32_new ;
 
             //------------------------------------------------------------------
@@ -331,13 +308,7 @@ GrB_Info GB_convert_int     // convert the integers of a matrix
             GB_cast_int (Yi_new, ucode_new, data_arena,
                          Y->i, ucode, GB_arena (Y->i_mem),
                          ynz, nthreads_max) ;
-            if (!Y->i_shallow)
-            { 
-                GB_FREE_MEMORY (&(Y->i), Y->i_mem) ;
-            }
-            Y->i = Yi_new ;
-            Y->i_mem = Yi_new_mem ;
-            Y->i_shallow = false ;
+            GB_cow_adopt (Y, GB_COW_PTR_I, &Yi_new, Yi_new_mem) ;
             Y->i_is_32 = j_is_32_new ;
 
             //------------------------------------------------------------------
@@ -347,13 +318,7 @@ GrB_Info GB_convert_int     // convert the integers of a matrix
             GB_cast_int (Yx_new, ucode_new, data_arena,
                          Y->x, ucode, GB_arena (Y->x_mem),
                          ynz, nthreads_max) ;
-            if (!Y->x_shallow)
-            { 
-                GB_FREE_MEMORY (&(Y->x), Y->x_mem) ;
-            }
-            Y->x = Yx_new ;
-            Y->x_mem = Yx_new_mem ;
-            Y->x_shallow = false ;
+            GB_cow_adopt (Y, GB_COW_PTR_X, &Yx_new, Yx_new_mem) ;
             Y->type = j_is_32_new ? GrB_UINT32 : GrB_UINT64 ;
 
             //------------------------------------------------------------------

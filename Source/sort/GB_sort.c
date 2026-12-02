@@ -855,9 +855,9 @@ GrB_Info GB_sort
             // C is a temporary matrix T, and its contents are not needed.  The
             // indices of C become the values of P, Cp becomes Pp, and Ch (if
             // present) becomes Ph.
-            P->x = C->i ; C->i = NULL ; P->x_mem = C->i_mem ;
-            P->p = C->p ; C->p = NULL ; P->p_mem = C->p_mem ;
-            P->h = C->h ; C->h = NULL ; P->h_mem = C->h_mem ;
+            GB_cow_steal_to (P, GB_COW_PTR_X, C, GB_COW_PTR_I) ;
+            GB_cow_steal_to (P, GB_COW_PTR_P, C, GB_COW_PTR_P) ;
+            GB_cow_steal_to (P, GB_COW_PTR_H, C, GB_COW_PTR_H) ;
             P->plen = C->plen ;
         }
         else

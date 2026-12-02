@@ -396,16 +396,21 @@ GrB_Info GB_matvec_check    // check a GraphBLAS matrix or vector
     #if GB_DEVELOPER
     if (pr_short || pr_complete)
     {
-        GBPR ("  ->h: %p shallow: %d size: " GBu " arena: %d\n",
-            A->h, A->h_shallow, GB_memsize (A->h_mem), GB_arena (A->h_mem)) ;
-        GBPR ("  ->p: %p shallow: %d size: " GBu " arena: %d\n",
-            A->p, A->p_shallow, GB_memsize (A->p_mem), GB_arena (A->p_mem)) ;
-        GBPR ("  ->i: %p shallow: %d size: " GBu " arena: %d\n",
-            A->i, A->i_shallow, GB_memsize (A->i_mem), GB_arena (A->i_mem)) ;
-        GBPR ("  ->b: %p shallow: %d size: " GBu " arena: %d\n",
-            A->b, A->b_shallow, GB_memsize (A->b_mem), GB_arena (A->b_mem)) ;
-        GBPR ("  ->x: %p shallow: %d size: " GBu " arena: %d\n",
-            A->x, A->x_shallow, GB_memsize (A->x_mem), GB_arena (A->x_mem)) ;
+        GBPR ("  ->h: %p shallow: %d size: " GBu " arena: %d refs: " GBd
+            "\n", A->h, A->h_shallow, GB_memsize (A->h_mem),
+            GB_arena (A->h_mem), GB_cow_count (A, GB_COW_PTR_H)) ;
+        GBPR ("  ->p: %p shallow: %d size: " GBu " arena: %d refs: " GBd
+            "\n", A->p, A->p_shallow, GB_memsize (A->p_mem),
+            GB_arena (A->p_mem), GB_cow_count (A, GB_COW_PTR_P)) ;
+        GBPR ("  ->i: %p shallow: %d size: " GBu " arena: %d refs: " GBd
+            "\n", A->i, A->i_shallow, GB_memsize (A->i_mem),
+            GB_arena (A->i_mem), GB_cow_count (A, GB_COW_PTR_I)) ;
+        GBPR ("  ->b: %p shallow: %d size: " GBu " arena: %d refs: " GBd
+            "\n", A->b, A->b_shallow, GB_memsize (A->b_mem),
+            GB_arena (A->b_mem), GB_cow_count (A, GB_COW_PTR_B)) ;
+        GBPR ("  ->x: %p shallow: %d size: " GBu " arena: %d refs: " GBd
+            "\n", A->x, A->x_shallow, GB_memsize (A->x_mem),
+            GB_arena (A->x_mem), GB_cow_count (A, GB_COW_PTR_X)) ;
         GBPR ("  ->Y: %p shallow: %d no_hyper_hash: %d\n",
             (void *) (A->Y), A->Y_shallow, A->no_hyper_hash) ;
     }
@@ -414,6 +419,12 @@ GrB_Info GB_matvec_check    // check a GraphBLAS matrix or vector
     int64_t psize = A->p_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
     int64_t jsize = A->j_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
     int64_t isize = A->i_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
+
+    if (!GB_cow_ok (A))
+    { 
+        GBPR0 ("  A has an invalid reference counter\n") ;
+        return (GrB_INVALID_OBJECT) ;
+    }
 
     if (A->p != NULL && (GB_memsize (A->p_mem) < (A->plen + 1) * psize))
     { 
