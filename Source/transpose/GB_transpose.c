@@ -384,18 +384,24 @@ GrB_Info GB_transpose           // C=A', C=(ctype)A' or C=op(A')
 
         // allocate T->p, T->i, and optionally T->x, but not T->h
         int64_t tplen = GB_IMAX (1, anz) ;
-        T->p_mem = mem ;
-        T->i_mem = mem ;
-        T->p = GB_MALLOC_MEMORY (tplen+1, apsize, &(T->p_mem)) ;
-        T->i = GB_MALLOC_MEMORY (anz    , ajsize, &(T->i_mem)) ;
+        uint64_t Tp_mem = mem ;
+        uint64_t Ti_mem = mem ;
+        void *Tp_new = GB_MALLOC_MEMORY (tplen+1, apsize, &Tp_mem) ;
+        void *Ti_new = GB_MALLOC_MEMORY (anz    , ajsize, &Ti_mem) ;
+        GrB_Info info_p = GB_cow_adopt_new (T, GB_COW_PTR_P, &Tp_new, Tp_mem) ;
+        GrB_Info info_i = GB_cow_adopt_new (T, GB_COW_PTR_I, &Ti_new, Ti_mem) ;
+        GrB_Info info_x = GrB_SUCCESS ;
         bool allocate_Tx = (op != NULL || C_iso) || (ctype != atype) ;
         if (allocate_Tx)
         { 
             // allocate new space for the new typecasted numerical values of T
-            T->x_mem = mem ;
-            T->x = GB_XALLOC_MEMORY (false, C_iso, anz, csize, &(T->x_mem)) ;
+            uint64_t Tx_mem = mem ;
+            void *Tx_new = GB_XALLOC_MEMORY (false, C_iso, anz, csize,
+                &Tx_mem) ;
+            info_x = GB_cow_adopt_new (T, GB_COW_PTR_X, &Tx_new, Tx_mem) ;
         }
-        if (T->p == NULL || T->i == NULL || (allocate_Tx && T->x == NULL))
+        if (info_p != GrB_SUCCESS || info_i != GrB_SUCCESS ||
+            info_x != GrB_SUCCESS)
         { 
             // out of memory
             GB_FREE_ALL ;
@@ -537,24 +543,30 @@ GrB_Info GB_transpose           // C=A', C=(ctype)A' or C=op(A')
         T->iso = C_iso ;    // OK
 
         // allocate new space for the values and pattern
-        T->p_mem = mem ;
-        T->p = GB_CALLOC_MEMORY (2, apsize, &(T->p_mem)) ;
+        uint64_t Tp_mem = mem ;
+        void *Tp_new = GB_CALLOC_MEMORY (2, apsize, &Tp_mem) ;
+        GrB_Info info_p = GB_cow_adopt_new (T, GB_COW_PTR_P, &Tp_new, Tp_mem) ;
+        GrB_Info info_i = GrB_SUCCESS ;
+        GrB_Info info_x = GrB_SUCCESS ;
         if (!A_is_hyper)
         { 
             // A is sparse, so new space is needed for T->i
-            T->i_mem = mem ;
-            T->i = GB_MALLOC_MEMORY (anz, ajsize, &(T->i_mem)) ;
+            uint64_t Ti_mem = mem ;
+            void *Ti_new = GB_MALLOC_MEMORY (anz, ajsize, &Ti_mem) ;
+            info_i = GB_cow_adopt_new (T, GB_COW_PTR_I, &Ti_new, Ti_mem) ;
         }
         bool allocate_Tx = (op != NULL || C_iso) || (ctype != atype) ;
         if (allocate_Tx)
         { 
             // allocate new space for the new typecasted numerical values of T
-            T->x_mem = mem ;
-            T->x = GB_XALLOC_MEMORY (false, C_iso, anz, csize, &(T->x_mem)) ;
+            uint64_t Tx_mem = mem ;
+            void *Tx_new = GB_XALLOC_MEMORY (false, C_iso, anz, csize,
+                &Tx_mem) ;
+            info_x = GB_cow_adopt_new (T, GB_COW_PTR_X, &Tx_new, Tx_mem) ;
         }
 
-        if (T->p == NULL || (T->i == NULL && !A_is_hyper) ||
-            (T->x == NULL && allocate_Tx))
+        if (info_p != GrB_SUCCESS || info_i != GrB_SUCCESS ||
+            info_x != GrB_SUCCESS)
         { 
             // out of memory
             GB_FREE_ALL ;
@@ -934,10 +946,22 @@ GrB_Info GB_transpose           // C=A', C=(ctype)A' or C=op(A')
                 return (GrB_OUT_OF_MEMORY) ;
             }
             // Cx_new = op (C)
-            GB_OK (GB_apply_op (Cx_new, data_arena, ctype, GB_NON_ISO, op,
-                scalar, false, flipij, C, Werk)) ;
-            // transplant Cx_new as C->x and finalize the type of C
-            GB_cow_adopt (C, GB_COW_PTR_X, (void **) &Cx_new, Cx_mem) ;
+            info = GB_apply_op (Cx_new, data_arena, ctype, GB_NON_ISO, op,
+                scalar, false, flipij, C, Werk) ;
+            if (info == GrB_SUCCESS)
+            { 
+                // transplant Cx_new as C->x; Cx_new is freed if that fails
+                info = GB_cow_adopt_new (C, GB_COW_PTR_X, (void **) &Cx_new,
+                    Cx_mem) ;
+            }
+            if (info != GrB_SUCCESS)
+            { 
+                // out of memory, or other error
+                GB_FREE_MEMORY (&Cx_new, Cx_mem) ;
+                GB_FREE_ALL ;
+                return (info) ;
+            }
+            // finalize the type of C
             C->type = ctype ;
             C->iso = false ;
         }

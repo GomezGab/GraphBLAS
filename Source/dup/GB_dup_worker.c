@@ -173,7 +173,8 @@ GrB_Info GB_dup_worker      // make an exact copy of a matrix
     size_t cisize = Ci_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
     int64_t nzmax = GB_IMAX (anz, 1) ;
 
-    // C->c is shared with A->c, or allocated by the given expression
+    // C->c is shared with A->c, or allocated by the given expression (into
+    // the block Cc, of size and arena Cc_mem) and adopted by C
     #define GB_DUP_ARRAY(c,C_ARRAY,share_c,alloc_c)                         \
     if (A->c != NULL)                                                       \
     {                                                                       \
@@ -183,25 +184,20 @@ GrB_Info GB_dup_worker      // make an exact copy of a matrix
         }                                                                   \
         else                                                                \
         {                                                                   \
-            C->c ## _mem = mem ;                                            \
-            C->c = alloc_c ;                                                \
-            if (C->c == NULL)                                               \
-            {                                                               \
-                /* out of memory */                                         \
-                GB_FREE_ALL ;                                               \
-                return (GrB_OUT_OF_MEMORY) ;                                \
-            }                                                               \
+            uint64_t Cc_mem = mem ;                                         \
+            void *Cc = alloc_c ;                                            \
+            GB_OK (GB_cow_adopt_new (C, C_ARRAY, &Cc, Cc_mem)) ;            \
         }                                                                   \
     }
 
     GB_DUP_ARRAY (p, GB_COW_PTR_P, share_p,
-        GB_MALLOC_MEMORY (C->plen+1, cpsize, &(C->p_mem))) ;
+        GB_MALLOC_MEMORY (C->plen+1, cpsize, &Cc_mem)) ;
     GB_DUP_ARRAY (h, GB_COW_PTR_H, share_h,
-        GB_MALLOC_MEMORY (C->plen, cjsize, &(C->h_mem))) ;
+        GB_MALLOC_MEMORY (C->plen, cjsize, &Cc_mem)) ;
     GB_DUP_ARRAY (b, GB_COW_PTR_B, share_b,
-        GB_MALLOC_MEMORY (nzmax, sizeof (int8_t), &(C->b_mem))) ;
+        GB_MALLOC_MEMORY (nzmax, sizeof (int8_t), &Cc_mem)) ;
     GB_DUP_ARRAY (i, GB_COW_PTR_I, share_i,
-        GB_MALLOC_MEMORY (nzmax, cisize, &(C->i_mem))) ;
+        GB_MALLOC_MEMORY (nzmax, cisize, &Cc_mem)) ;
     #undef GB_DUP_ARRAY
 
     if (share_x)
@@ -210,17 +206,12 @@ GrB_Info GB_dup_worker      // make an exact copy of a matrix
         GB_cow_share_to (C, GB_COW_PTR_X, A, GB_COW_PTR_X) ;
     }
     else
-    {
+    { 
         // allocate C->x but do not initialize it (calloc if bitmap)
-        C->x_mem = mem ;
-        C->x = GB_XALLOC_MEMORY (GB_IS_BITMAP (A), C_iso, nzmax,
-            C->type->size, &(C->x_mem)) ;
-        if (C->x == NULL)
-        { 
-            // out of memory
-            GB_FREE_ALL ;
-            return (GrB_OUT_OF_MEMORY) ;
-        }
+        uint64_t Cx_mem = mem ;
+        void *Cx = GB_XALLOC_MEMORY (GB_IS_BITMAP (A), C_iso, nzmax,
+            C->type->size, &Cx_mem) ;
+        GB_OK (GB_cow_adopt_new (C, GB_COW_PTR_X, &Cx, Cx_mem)) ;
     }
 
     GBURBLE ("(dup shares:%s%s%s%s%s) ",

@@ -196,6 +196,7 @@ int64_t *p_refs, *h_refs, *b_refs, *i_refs, *x_refs ;   // 40 bytes
 | function | does | fails |
 |----------|------|-------|
 | `GB_cow_adopt` | raw workspace block becomes C's array, count 1; `*ptr` set to NULL. Reuses the counter C gives up if it is in the block's arena (a spare, or the counter of a block C held alone), else allocates one | OOM (counter), C and `*ptr` unchanged |
+| `GB_cow_adopt_new` | adopt for a block GraphBLAS has just allocated for C: a NULL block (its malloc failed) or a failed adopt frees the block; `*ptr` is NULL on output either way. The usual way to allocate into a matrix: allocate into a local, then this | OOM, C unchanged |
 | `GB_cow_adopt_readonly` | read-only view of memory the library does not own (ways 1, 3, 4 above) | never |
 | `GB_cow_unload` | inverse of adopt: hand the block out (copy if count > 1) and keep its counter as a spare; read-only is returned with `*readonly` true | OOM, C unchanged |
 | `GB_cow_share` | C shares the named arrays of A, with the scalars that describe them (p: plen, nvec, nvec_nonempty, p_is_32, nvals if sparse; h: j_is_32; b: nvals if bitmap; i: i_is_32, jumbled, nzombies; x: type, iso). Absent in A becomes absent in C. A is an input: only its counts change | OOM (Y header only), C unchanged |
@@ -221,9 +222,17 @@ int64_t *p_refs, *h_refs, *b_refs, *i_refs, *x_refs ;   // 40 bytes
   steal); C builds its own if it needs one. Own of h leaves Y alone.
 - An array allocated for a matrix must get its counter: it goes through
   `GB_cow_adopt` (which can fail), not a direct store
-  (`T->i = GB_MALLOC_MEMORY (...)`). The lazy design allowed direct stores,
-  and `gg/CoW-v3` still has them; each must be converted before that branch
-  takes the eager layer.
+  (`T->i = GB_MALLOC_MEMORY (...)`): allocate into a local, then
+  `GB_cow_adopt_new`. A user's block (import, pack, `GxB_Vector_load`) goes
+  through `GB_cow_adopt`, so that on failure it is still the user's; import
+  gives back the arrays it had already adopted with `GB_cow_unload`.
+- Not converted: three direct stores in the CUDA JIT kernels
+  (`GB_jit_kernel_cuda_ewise_sparse.cu` C->p/h, `..._select_sparse.cu`
+  C->p/h, `..._builder.cu` T->x). A JIT kernel reaches the library only
+  through `GB_callback`, so they need a `GB_cow_adopt_new` callback and the
+  `GB_COW_PTR_*` masks in a header the kernels see. Upstream's CUDA
+  templates are not current either (they still store `nvec_nonempty`), so
+  this waits for them.
 - Realloc (`GB_ix_realloc`, `GB_hyper_realloc`, `GB_convert_int`) requires
   the caller to own the array first.
 - Own for overwrite sites: `GB_subassign_24` (C = A, dense),
@@ -270,6 +279,17 @@ which is where the apply, transpose and diag savings come from.
   method that used to need no memory can return `GrB_OUT_OF_MEMORY`. Helpers that wrote in
   place and returned `void`/`bool` now return `GrB_Info`
   (`GB_hyper_shallow`). The user guide needs a list.
+- What a failure leaves: each conversion (`GB_convert_int`, sparse/hyper/
+  bitmap changes, `GB_hyper_prune`) leaves the matrix unchanged where it
+  can, by adopting the new arrays before the old ones are dropped
+  (`GB_convert_int` adopts into temporary headers, then steals). A failed
+  pack leaves the matrix with no content, an invalid object, like a failed
+  `GrB_wait`; the user still owns the arrays. Upstream's fast pack could
+  not fail.
+- Open: unpack then pack still allocates counters. Unpack keeps spares, but
+  pack starts with `GB_phybix_free`, and `GB_new` on an existing header
+  clears `_refs`; `GxB_Vector_unload`/`load` and `GB_extractTuples_prep` do
+  reuse the spare.
 
 ## Debug and accounting
 - `GB_DEBUG` snapshot: hashes the unclaimed shared arrays before a method,
@@ -290,9 +310,8 @@ which is where the apply, transpose and diag savings come from.
 
 # Plan and status
 Branches on `GomezGab/GraphBLAS`, from upstream `dev2`: `gg/CoW-pr` (this
-layer alone, nothing calls it) and `gg/CoW-v3` (the layer wired in). The
-eager counters and the `GB_cow` names are in `gg/CoW-pr` only; `gg/CoW-v3`
-still has the lazy `GB_phybix` layer.
+layer alone, nothing calls it) and `gg/CoW-v3` (the layer wired in, on top
+of `gg/CoW-pr`). Both have the eager counters and the `GB_cow` names.
 
 | phase | what | status |
 |-------|------|--------|
@@ -303,5 +322,5 @@ still has the lazy `GB_phybix` layer.
 | 5 | rename `_shallow` -> `_readonly`, `GB_is_shallow` -> `GB_is_readonly`, remove `Y_shallow` and dead shallow helpers | not done |
 | 6 | `GxB_MATERIALIZE_OWN`, read-only unload | not done |
 | 7 | eager counters and `GB_cow` names in the layer (`gg/CoW-pr`) | done |
-| 8 | the same in `gg/CoW-v3`: every allocation into a matrix through adopt | not done |
+| 8 | the same in `gg/CoW-v3`: every allocation into a matrix through adopt (`GB_cow_adopt_new`) | done, except the three CUDA JIT stores |
 

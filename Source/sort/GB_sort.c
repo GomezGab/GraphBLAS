@@ -785,14 +785,9 @@ GrB_Info GB_sort
     {
         // allocate P->i and use it to construct the new indices
         size_t pisize = P->i_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
-        P->i_mem = mem ;
-        P->i = GB_MALLOC_MEMORY (cnz, pisize, &(P->i_mem)) ;
-        if (P->i == NULL)
-        { 
-            // out of memory
-            GB_FREE_ALL ;
-            return (GrB_OUT_OF_MEMORY) ;
-        }
+        uint64_t Pi_mem = mem ;
+        void *Pi = GB_MALLOC_MEMORY (cnz, pisize, &Pi_mem) ;
+        GB_OK (GB_cow_adopt_new (P, GB_COW_PTR_I, &Pi, Pi_mem)) ;
         Ti = P->i ;
         Ti_is_32 = P->i_is_32 ;
     }
@@ -880,16 +875,18 @@ GrB_Info GB_sort
                 && (C->plen >= pplen)
                 && GB_cow_can_share (C, GB_COW_PTR_H, data_arena) ;
             P->plen = pplen ;
-            P->x_mem = mem ;
-            P->x = GB_MALLOC_MEMORY (cnz, pxsize, &(P->x_mem)) ;
+            uint64_t Px_mem = mem ;
+            void *Px = GB_MALLOC_MEMORY (cnz, pxsize, &Px_mem) ;
+            GB_OK (GB_cow_adopt_new (P, GB_COW_PTR_X, &Px, Px_mem)) ;
             if (share_p)
             { 
                 GB_cow_share_to (P, GB_COW_PTR_P, C, GB_COW_PTR_P) ;
             }
             else
             { 
-                P->p_mem = mem ;
-                P->p = GB_MALLOC_MEMORY (pplen+1, ppsize, &(P->p_mem)) ;
+                uint64_t Pp_mem = mem ;
+                void *Pp = GB_MALLOC_MEMORY (pplen+1, ppsize, &Pp_mem) ;
+                GB_OK (GB_cow_adopt_new (P, GB_COW_PTR_P, &Pp, Pp_mem)) ;
             }
             if (share_h)
             { 
@@ -897,14 +894,9 @@ GrB_Info GB_sort
             }
             else if (C_is_hyper)
             { 
-                P->h_mem = mem ;
-                P->h = GB_MALLOC_MEMORY (pplen, pjsize, &(P->h_mem)) ;
-            }
-            if (P->x == NULL || P->p == NULL || (C_is_hyper && P->h == NULL))
-            { 
-                // out of memory
-                GB_FREE_ALL ;
-                return (GrB_OUT_OF_MEMORY) ;
+                uint64_t Ph_mem = mem ;
+                void *Ph = GB_MALLOC_MEMORY (pplen, pjsize, &Ph_mem) ;
+                GB_OK (GB_cow_adopt_new (P, GB_COW_PTR_H, &Ph, Ph_mem)) ;
             }
 
             // copy from C to P

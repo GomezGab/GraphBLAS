@@ -168,9 +168,14 @@ GrB_Info GB_emult_08_phase2             // C=A.*B or C<M>=A.*B
 
     // transplant Cp into C as the vector pointers, from GB_emult_08_phase1
     GB_nvec_nonempty_set (C, Cnvec_nonempty) ;
-    C->p = Cp ; C->p_mem = Cp_mem ;
+    info = GB_cow_adopt_new (C, GB_COW_PTR_P, Cp_handle, Cp_mem) ;
+    if (info != GrB_SUCCESS)
+    { 
+        // out of memory; Cp has been freed
+        GB_FREE_ALL ;
+        return (info) ;
+    }
     C->nvals = cnz ;
-    (*Cp_handle) = NULL ;
 
     // add Ch as the hypersparse list for C, from GB_emult_08_phase0
     if (C_is_hyper)

@@ -101,18 +101,29 @@ GrB_Info GB_convert_bitmap_to_sparse    // convert matrix from bitmap to sparse
     // free prior content of A and transplant the new content
     //--------------------------------------------------------------------------
 
-    // A is bitmap, so it has only A->b and A->x.  A->b is freed.  If A is
-    // iso, A->x stays in place, with its reference counter if it has one;
-    // otherwise it is replaced with Cx.
+    // A is bitmap, so it has only A->b and A->x.  If A is iso, A->x stays in
+    // place, with its reference counter if it has one; otherwise it is
+    // replaced with Cx.  The new arrays are adopted before A->b is freed, so
+    // that A is still a valid bitmap matrix if out of memory.
     ASSERT (A->p == NULL && A->h == NULL && A->i == NULL && A->Y == NULL) ;
     ASSERT (!GB_PENDING (A) && !GB_ZOMBIES (A) && !GB_JUMBLED (A)) ;
-    GB_cow_drop (A, GB_COW_PTR_B) ;
-    GB_cow_adopt (A, GB_COW_PTR_P, &Cp, Cp_mem) ;
-    GB_cow_adopt (A, GB_COW_PTR_I, &Ci, Ci_mem) ;
-    if (!A_iso)
+    info = GB_cow_adopt_new (A, GB_COW_PTR_P, &Cp, Cp_mem) ;
+    if (info == GrB_SUCCESS)
     { 
-        GB_cow_adopt (A, GB_COW_PTR_X, &Cx, Cx_mem) ;
+        info = GB_cow_adopt_new (A, GB_COW_PTR_I, &Ci, Ci_mem) ;
     }
+    if (info == GrB_SUCCESS && !A_iso)
+    { 
+        info = GB_cow_adopt_new (A, GB_COW_PTR_X, &Cx, Cx_mem) ;
+    }
+    if (info != GrB_SUCCESS)
+    { 
+        // out of memory: A->x was not replaced; free the new A->p and A->i
+        GB_cow_drop (A, GB_COW_PTR_P | GB_COW_PTR_I) ;
+        GB_FREE_ALL ;
+        return (info) ;
+    }
+    GB_cow_drop (A, GB_COW_PTR_B) ;
     A->p_is_32 = Cp_is_32 ;
     A->j_is_32 = Cj_is_32 ;
     A->i_is_32 = Ci_is_32 ;

@@ -94,6 +94,24 @@ GrB_Info GB_cow_adopt
     uint64_t ptr_mem        // size and arena of the block
 ) ;
 
+// GB_cow_adopt_new: GB_cow_adopt for a block that GraphBLAS has just
+// allocated for C.  If the block is NULL (its allocation failed), or no
+// counter can be had for it, the block is freed, C is unchanged, and
+// GrB_OUT_OF_MEMORY is returned.  (*ptr) is NULL on output either way, so the
+// caller never frees it.
+
+GrB_Info GB_cow_adopt_new
+(
+    // input/output:
+    GrB_Matrix C,           // matrix that adopts the block
+    // input:
+    int which,              // a single array, not GB_COW_PTR_Y
+    // input/output:
+    void **ptr,             // the block; set to NULL on output
+    // input:
+    uint64_t ptr_mem        // size and arena of the block
+) ;
+
 // GB_cow_adopt_readonly: adopt but sets readonly flag (cannot be referenced
 // or freed)
 

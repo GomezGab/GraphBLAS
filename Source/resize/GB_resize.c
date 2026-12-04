@@ -263,7 +263,8 @@ GrB_Info GB_resize              // change the size of a matrix
                     }
                 }
                 // the old A->x is freed unless it is shared
-                GB_cow_adopt (A, GB_COW_PTR_X, (void **) &Ax_new, Ax_new_mem) ;
+                GB_OK (GB_cow_adopt_new (A, GB_COW_PTR_X, (void **) &Ax_new,
+                    Ax_new_mem)) ;
             }
 
             //------------------------------------------------------------------
@@ -288,7 +289,8 @@ GrB_Info GB_resize              // change the size of a matrix
                 }
                 A->nvals = anvals ;
                 // the old A->b is freed unless it is shared
-                GB_cow_adopt (A, GB_COW_PTR_B, (void **) &Ab_new, Ab_new_mem) ;
+                GB_OK (GB_cow_adopt_new (A, GB_COW_PTR_B, (void **) &Ab_new,
+                    Ab_new_mem)) ;
             }
         }
 

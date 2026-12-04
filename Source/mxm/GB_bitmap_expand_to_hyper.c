@@ -190,9 +190,12 @@ GrB_Info GB_bitmap_expand_to_hyper
     // transplant the new content and finalize C
     //--------------------------------------------------------------------------
 
-    C->p = Cp ; Cp = NULL ; C->p_mem = Cp_mem ;
-    C->h = Ch ; Ch = NULL ; C->h_mem = Ch_mem ;
-    C->i = Ci ; Ci = NULL ; C->i_mem = Ci_mem ;
+    // C is bitmap or full, so its P, H, and I are absent.  If out of memory,
+    // GB_cow_adopt_new frees the block it was given, and GB_FREE_ALL the rest.
+    GrB_Info info ;
+    GB_OK (GB_cow_adopt_new (C, GB_COW_PTR_P, (void **) &Cp, Cp_mem)) ;
+    GB_OK (GB_cow_adopt_new (C, GB_COW_PTR_H, (void **) &Ch, Ch_mem)) ;
+    GB_OK (GB_cow_adopt_new (C, GB_COW_PTR_I, (void **) &Ci, Ci_mem)) ;
     C->nzombies = (C_is_bitmap) ? (cnz - C->nvals) : 0 ;
     C->vdim = cvdim_final ;
     C->vlen = cvlen_final ;

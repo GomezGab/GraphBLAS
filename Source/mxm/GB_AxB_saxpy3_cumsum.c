@@ -190,7 +190,13 @@ GB_CALLBACK_SAXPY3_CUMSUM_PROTO (GB_AxB_saxpy3_cumsum)
         GB_cast_int (Cp_new, GB_UINT64_code, data_arena,
                      Cp, GB_UINT32_code, GB_arena (C->p_mem),
                      cnvec+1, nth) ;
-        GB_cow_adopt (C, GB_COW_PTR_P, &Cp_new, Cp_new_mem) ;
+        // C->p is not shared (C is new), so its counter is reused and this
+        // cannot fail in practice; if it does, C is unchanged
+        if (GB_cow_adopt_new (C, GB_COW_PTR_P, &Cp_new, Cp_new_mem)
+            != GrB_SUCCESS)
+        { 
+            return (GrB_OUT_OF_MEMORY) ;
+        }
         Cp = NULL ;
         C->p_is_32 = false ;
         // redo the cumsum (this will always succeed)

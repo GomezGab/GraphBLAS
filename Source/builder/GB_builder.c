@@ -1066,7 +1066,8 @@ GrB_Info GB_builder                 // build a matrix from tuples
     // allocate T->i
     //--------------------------------------------------------------------------
 
-    T->i_mem = mem ;
+    void *Ti_new = NULL ;
+    uint64_t Ti_new_mem = mem ;
     if (ndupl == 0)
     {
 
@@ -1087,14 +1088,14 @@ GrB_Info GB_builder                 // build a matrix from tuples
                 ASSERT (ok) ;
             }
             // transplant I_work into T->i
-            T->i = I_work ; T->i_mem = (*I_work_mem_handle) ;
+            Ti_new = I_work ; Ti_new_mem = (*I_work_mem_handle) ;
         }
         else
         { 
             // T->i and I_work have different sizes, so they must be typecast
-            T->i = GB_MALLOC_MEMORY (tnz,
-                Ti_is_32 ? sizeof (int32_t) : sizeof (int64_t), &(T->i_mem)) ;
-            if (T->i != NULL)
+            Ti_new = GB_MALLOC_MEMORY (tnz,
+                Ti_is_32 ? sizeof (int32_t) : sizeof (int64_t), &Ti_new_mem) ;
+            if (Ti_new != NULL)
             { 
                 // T->i = cast (I_work), but use uint32/64 for T->i since
                 // I_work has no zombies.
@@ -1103,8 +1104,8 @@ GrB_Info GB_builder                 // build a matrix from tuples
                     GBURBLE ("(cast Ti %d %d) ", Ti_is_32, I_is_32) ;
                 }
                 GB_cast_int (
-                    T->i,  Ti_is_32 ? GB_UINT32_code : GB_UINT64_code,
-                    GB_arena (T->i_mem),
+                    Ti_new,  Ti_is_32 ? GB_UINT32_code : GB_UINT64_code,
+                    GB_arena (Ti_new_mem),
                     I_work, I_is_32 ? GB_UINT32_code : GB_UINT64_code,
                     GB_arena (*I_work_mem_handle),
                     tnz, nthreads) ;
@@ -1128,11 +1129,12 @@ GrB_Info GB_builder                 // build a matrix from tuples
         //----------------------------------------------------------------------
 
         // duplicates exist, so allocate a new T->i.  I_work must be freed later
-        T->i = GB_MALLOC_MEMORY (tnz,
-            Ti_is_32 ? sizeof (int32_t) : sizeof (int64_t), &(T->i_mem)) ;
+        Ti_new = GB_MALLOC_MEMORY (tnz,
+            Ti_is_32 ? sizeof (int32_t) : sizeof (int64_t), &Ti_new_mem) ;
     }
 
-    if (T->i == NULL)
+    // T->i gets its reference counter; Ti_new is freed if that fails
+    if (GB_cow_adopt_new (T, GB_COW_PTR_I, &Ti_new, Ti_new_mem) != GrB_SUCCESS)
     { 
         // out of memory
         GB_phybix_free (T) ;
@@ -1271,19 +1273,29 @@ GrB_Info GB_builder                 // build a matrix from tuples
         // needed, since S_work is always A->Pending->x.  T and Sx may be iso
         // or non-iso.
 
-        T->x = S_work ; T->x_mem = (*S_work_mem_handle) ;
+        void *Tx_new = S_work ;
+        uint64_t Tx_new_mem = (*S_work_mem_handle) ;
         S_work = NULL ;
         (*S_work_handle) = NULL ;
         (*S_work_mem_handle) = 0 ;
 
         int64_t tx_mem_required = tnz * tsize ;
-        if (2 * tx_mem_required < T->x_mem)
+        if (2 * tx_mem_required < Tx_new_mem)
         { 
             // shrink the size of T->x
             bool ok = true ;
-            GB_REALLOC_MEMORY (T->x, tnz, tsize, &(T->x_mem), &ok) ;
+            GB_REALLOC_MEMORY (Tx_new, tnz, tsize, &Tx_new_mem, &ok) ;
         }
-        info = GrB_SUCCESS ;
+
+        // T->x gets its reference counter; Tx_new is freed if that fails
+        info = GB_cow_adopt_new (T, GB_COW_PTR_X, &Tx_new, Tx_new_mem) ;
+        if (info != GrB_SUCCESS)
+        { 
+            // out of memory
+            GB_phybix_free (T) ;
+            GB_FREE_WORKSPACE ;
+            return (info) ;
+        }
 
     }
     else
@@ -1293,8 +1305,11 @@ GrB_Info GB_builder                 // build a matrix from tuples
         // allocate T->x
         //----------------------------------------------------------------------
 
-        T->x = GB_XALLOC_MEMORY (false, S_iso, tnz, tsize, &(T->x_mem)) ;
-        if (T->x == NULL)
+        uint64_t Tx_new_mem = T->x_mem ;
+        void *Tx_new = GB_XALLOC_MEMORY (false, S_iso, tnz, tsize,
+            &Tx_new_mem) ;
+        if (GB_cow_adopt_new (T, GB_COW_PTR_X, &Tx_new, Tx_new_mem)
+            != GrB_SUCCESS)
         { 
             // out of memory
             GB_phybix_free (T) ;

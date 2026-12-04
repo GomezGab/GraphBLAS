@@ -174,15 +174,9 @@ GrB_Info GB_Vector_diag     // extract a diagonal from a matrix, as a vector
     {
         // V->x = (vtype) T->x
         // V is sparse so malloc is OK
-        V->x_mem = mem ;
-        V->x = GB_XALLOC_MEMORY (false, V->iso, vnz, vtype->size,
-            &(V->x_mem)) ;
-        if (V->x == NULL)
-        { 
-            // out of memory
-            GB_FREE_ALL ;
-            return (GrB_OUT_OF_MEMORY) ;
-        }
+        uint64_t Vx_mem = mem ;
+        void *Vx = GB_XALLOC_MEMORY (false, V->iso, vnz, vtype->size, &Vx_mem);
+        GB_OK (GB_cow_adopt_new ((GrB_Matrix) V, GB_COW_PTR_X, &Vx, Vx_mem)) ;
         GB_OK (GB_cast_matrix (V, T)) ;
     }
 

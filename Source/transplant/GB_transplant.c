@@ -207,27 +207,30 @@ GrB_Info GB_transplant          // transplant one matrix into another
     if (allocate_Cb)
     { 
         // allocate new C->b component
-        C->b_mem = mem ;
-        C->b = GB_MALLOC_MEMORY (anz, sizeof (int8_t), &(C->b_mem)) ;
-        ok = ok && (C->b != NULL) ;
+        uint64_t Cb_mem = mem ;
+        void *Cb = GB_MALLOC_MEMORY (anz, sizeof (int8_t), &Cb_mem) ;
+        info = GB_cow_adopt_new (C, GB_COW_PTR_B, &Cb, Cb_mem) ;
+        ok = ok && (info == GrB_SUCCESS) ;
     }
 
     if (allocate_Ci)
     { 
         // allocate new C->i component
         size_t cisize = Ci_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
-        C->i_mem = mem ;
-        C->i = GB_MALLOC_MEMORY (anz, cisize, &(C->i_mem)) ;
-        ok = ok && (C->i != NULL) ;
+        uint64_t Ci_mem = mem ;
+        void *Ci = GB_MALLOC_MEMORY (anz, cisize, &Ci_mem) ;
+        info = GB_cow_adopt_new (C, GB_COW_PTR_I, &Ci, Ci_mem) ;
+        ok = ok && (info == GrB_SUCCESS) ;
     }
 
     if (allocate_Cx)
     { 
         // allocate new C->x component; use calloc if C is bitmap
-        C->x_mem = mem ;
-        C->x = GB_XALLOC_MEMORY (C_is_bitmap, A_iso, anz, C->type->size,
-            &(C->x_mem)) ;
-        ok = ok && (C->x != NULL) ;
+        uint64_t Cx_mem = mem ;
+        void *Cx = GB_XALLOC_MEMORY (C_is_bitmap, A_iso, anz, C->type->size,
+            &Cx_mem) ;
+        info = GB_cow_adopt_new (C, GB_COW_PTR_X, &Cx, Cx_mem) ;
+        ok = ok && (info == GrB_SUCCESS) ;
     }
 
     if (!ok)
@@ -306,11 +309,12 @@ GrB_Info GB_transplant          // transplant one matrix into another
             // A is hypersparse, create new C->p and C->h
             C->plen = GB_IMAX (1, anvec) ;
             C->nvec = anvec ;
-            C->p_mem = mem ;
-            C->h_mem = mem ;
-            C->p = GB_MALLOC_MEMORY (C->plen+1, cpsize, &(C->p_mem)) ;
-            C->h = GB_MALLOC_MEMORY (C->plen  , cjsize, &(C->h_mem)) ;
-            if (C->p == NULL || C->h == NULL)
+            uint64_t Cp_mem = mem, Ch_mem = mem ;
+            void *Cp = GB_MALLOC_MEMORY (C->plen+1, cpsize, &Cp_mem) ;
+            void *Ch = GB_MALLOC_MEMORY (C->plen  , cjsize, &Ch_mem) ;
+            GrB_Info info_p = GB_cow_adopt_new (C, GB_COW_PTR_P, &Cp, Cp_mem) ;
+            GrB_Info info_h = GB_cow_adopt_new (C, GB_COW_PTR_H, &Ch, Ch_mem) ;
+            if (info_p != GrB_SUCCESS || info_h != GrB_SUCCESS)
             { 
                 // out of memory
                 GB_FREE_ALL ;
@@ -337,9 +341,10 @@ GrB_Info GB_transplant          // transplant one matrix into another
             // A is sparse, create new C->p
             C->plen = avdim ;
             C->nvec = avdim ;
-            C->p_mem = mem ;
-            C->p = GB_MALLOC_MEMORY (C->plen+1, cpsize, &(C->p_mem)) ;
-            if (C->p == NULL)
+            uint64_t Cp_mem = mem ;
+            void *Cp = GB_MALLOC_MEMORY (C->plen+1, cpsize, &Cp_mem) ;
+            info = GB_cow_adopt_new (C, GB_COW_PTR_P, &Cp, Cp_mem) ;
+            if (info != GrB_SUCCESS)
             { 
                 // out of memory
                 GB_FREE_ALL ;

@@ -160,8 +160,19 @@ GrB_Info GB_convert_sparse_to_hyper // convert from sparse to hypersparse
         // with another matrix.  A->h and A->Y do not exist, since A is sparse.
         A->plen = plen_new ;
         A->nvec = nvec_nonempty ;
-        GB_cow_adopt (A, GB_COW_PTR_P, &Ap_new, Ap_new_mem) ;
-        GB_cow_adopt (A, GB_COW_PTR_H, &Ah_new, Ah_new_mem) ;
+        GrB_Info info = GB_cow_adopt_new (A, GB_COW_PTR_P, &Ap_new, Ap_new_mem);
+        if (info == GrB_SUCCESS)
+        { 
+            info = GB_cow_adopt_new (A, GB_COW_PTR_H, &Ah_new, Ah_new_mem) ;
+        }
+        if (info != GrB_SUCCESS)
+        { 
+            // out of memory: free all of A
+            GB_FREE_MEMORY (&Ah_new, Ah_new_mem) ;
+            GB_WERK_POP (Count, int64_t) ;
+            GB_phybix_free (A) ;
+            return (info) ;
+        }
         A->magic = GB_MAGIC ;
 
         //----------------------------------------------------------------------

@@ -30,7 +30,7 @@
     GB_CHECK_COMPONENT (Container, i, GrB_UINT32, header_arena, data_arena) ; \
     GB_CHECK_COMPONENT (Container, x, GrB_BOOL  , header_arena, data_arena) ;
 
-void GB_vector_load
+GrB_Info GB_vector_load
 (
     // input/output:
     GrB_Vector V,           // vector to load from the C array X

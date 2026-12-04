@@ -21,6 +21,63 @@
 
 #include "import_export/GB_export.h"
 
+//------------------------------------------------------------------------------
+// GB_import_give_back: give the arrays that A adopted back to the user
+//------------------------------------------------------------------------------
+
+// An array (*X) that is NULL was adopted by A (or never given), and is handed
+// back.  A holds each one alone, so this cannot fail and copies nothing.
+
+static void GB_import_give_back
+(
+    GrB_Matrix A,
+    uint64_t **Ap,
+    uint64_t **Ah,
+    int8_t **Ab,
+    uint64_t **Ai,
+    void **Ax
+)
+{
+    void **X [5] = { (void **) Ap, (void **) Ah, (void **) Ab, (void **) Ai,
+        Ax } ;
+    const int which [5] = { GB_COW_PTR_P, GB_COW_PTR_H, GB_COW_PTR_B,
+        GB_COW_PTR_I, GB_COW_PTR_X } ;
+    for (int k = 0 ; k < 5 ; k++)
+    {
+        if (X [k] != NULL && (*(X [k])) == NULL)
+        { 
+            uint64_t X_mem ;
+            bool readonly ;
+            #ifdef GB_DEBUG
+            GrB_Info info =
+            #endif
+            GB_cow_unload (A, which [k], X [k], &X_mem, &readonly) ;
+            ASSERT (info == GrB_SUCCESS && !readonly) ;
+        }
+    }
+}
+
+// A adopts the user array (*X); if out of memory, give back the others
+#define GB_IMPORT_ARRAY(which,X,X_memsize)                                  \
+{                                                                           \
+    info = GB_cow_adopt (*A, which, (void **) X,                            \
+        GB_mem (data_arena, X_memsize)) ;                                   \
+    if (info != GrB_SUCCESS)                                                \
+    {                                                                       \
+        GB_import_give_back (*A, Ap, Ah, Ab, Ai, Ax) ;                      \
+        if (packing)                                                        \
+        {                                                                   \
+            /* A is left with no content: an invalid object */              \
+            GB_phybix_free (*A) ;                                           \
+        }                                                                   \
+        else                                                                \
+        {                                                                   \
+            GB_Matrix_free (A) ;                                            \
+        }                                                                   \
+        return (info) ;                                                     \
+    }                                                                       \
+}
+
 GrB_Info GB_import      // import/pack a matrix in any format
 (
     bool packing,       // pack if true, create and import false
@@ -278,7 +335,10 @@ GrB_Info GB_import      // import/pack a matrix in any format
     // import the matrix
     //--------------------------------------------------------------------------
 
-    // transplant the user's content into the matrix
+    // transplant the user's content into the matrix.  Each array is adopted
+    // by A, with a new reference counter.  If that fails for any of them, the
+    // arrays already adopted are given back, so that the user application
+    // still owns all of its arrays.
     (*A)->magic = GB_MAGIC ;
     (*A)->iso = iso ;   // OK
 
@@ -288,14 +348,7 @@ GrB_Info GB_import      // import/pack a matrix in any format
             (*A)->nvec = nvec ;
 
             // import A->h, then fall through to sparse case
-            (*A)->h = (*Ah) ; (*Ah) = NULL ;
-            (*A)->h_mem = GB_mem (data_arena, Ah_memsize) ;
-            if (add_to_memtable)
-            { 
-                // for debugging only
-                GBMDUMP ("import A->h to memtable: %p\n", (*A)->h) ;
-                GB_Global_memtable_add ((*A)->h, (*A)->h_mem) ;
-            }
+            GB_IMPORT_ARRAY (GB_COW_PTR_H, Ah, Ah_memsize) ;
             // fall through to the sparse case
 
         case GxB_SPARSE : 
@@ -314,39 +367,18 @@ GrB_Info GB_import      // import/pack a matrix in any format
             else
             { 
                 // import A->p, unless already created for a sparse CSC vector
-                (*A)->p = (*Ap) ; (*Ap) = NULL ;        // OK; 64-bit only
-                (*A)->p_mem = GB_mem (data_arena, Ap_memsize) ;
-                if (add_to_memtable)
-                { 
-                    // for debugging only
-                    GBMDUMP ("import A->p to memtable: %p\n", (*A)->p) ;
-                    GB_Global_memtable_add ((*A)->p, (*A)->p_mem) ;
-                }
+                GB_IMPORT_ARRAY (GB_COW_PTR_P, Ap, Ap_memsize) ;
             }
 
             // import A->i
-            (*A)->i = (*Ai) ; (*Ai) = NULL ;    // OK; 64-bit only
-            (*A)->i_mem = GB_mem (data_arena, Ai_memsize) ;
-            if (add_to_memtable)
-            { 
-                // for debugging only
-                GBMDUMP ("import A->i to memtable: %p\n", (*A)->i) ;
-                GB_Global_memtable_add ((*A)->i, (*A)->i_mem) ;
-            }
+            GB_IMPORT_ARRAY (GB_COW_PTR_I, Ai, Ai_memsize) ;
             break ;
 
         case GxB_BITMAP : 
             (*A)->nvals = nvals ;
 
             // import A->b
-            (*A)->b = (*Ab) ; (*Ab) = NULL ;
-            (*A)->b_mem = GB_mem (data_arena, Ab_memsize) ;
-            if (add_to_memtable)
-            { 
-                // for debugging only
-                GBMDUMP ("import A->b to memtable: %p\n", (*A)->b) ;
-                GB_Global_memtable_add ((*A)->b, (*A)->b_mem) ;
-            }
+            GB_IMPORT_ARRAY (GB_COW_PTR_B, Ab, Ab_memsize) ;
             break ;
 
         case GxB_FULL : 
@@ -358,14 +390,19 @@ GrB_Info GB_import      // import/pack a matrix in any format
     if (Ax != NULL)
     { 
         // import A->x
-        (*A)->x = (*Ax) ; (*Ax) = NULL ;
-        (*A)->x_mem = GB_mem (data_arena, Ax_memsize) ;
-        if (add_to_memtable)
-        { 
-            // for debugging only
-            GBMDUMP ("import A->x to memtable: %p\n", (*A)->x) ;
-            GB_Global_memtable_add ((*A)->x, (*A)->x_mem) ;
-        }
+        GB_IMPORT_ARRAY (GB_COW_PTR_X, Ax, Ax_memsize) ;
+    }
+
+    if (add_to_memtable)
+    { 
+        // for debugging only
+        GBMDUMP ("import to memtable: %p %p %p %p %p\n", (*A)->p, (*A)->h,
+            (*A)->b, (*A)->i, (*A)->x) ;
+        if (Ap != NULL) GB_Global_memtable_add ((*A)->p, (*A)->p_mem) ;
+        if (Ah != NULL) GB_Global_memtable_add ((*A)->h, (*A)->h_mem) ;
+        if (Ab != NULL) GB_Global_memtable_add ((*A)->b, (*A)->b_mem) ;
+        if (Ai != NULL) GB_Global_memtable_add ((*A)->i, (*A)->i_mem) ;
+        if (Ax != NULL) GB_Global_memtable_add ((*A)->x, (*A)->x_mem) ;
     }
 
     //--------------------------------------------------------------------------
@@ -413,12 +450,13 @@ GrB_Info GB_import      // import/pack a matrix in any format
         if (info != GrB_SUCCESS)
         {
             // secure import/pack failed: restore the user's arrays
-            if (Ap != NULL) { (*Ap) = (*A)->p ; (*A)->p = NULL ; }
-            if (Ah != NULL) { (*Ah) = (*A)->h ; (*A)->h = NULL ; }
-            if (Ai != NULL) { (*Ai) = (*A)->i ; (*A)->i = NULL ; }
-            if (Ab != NULL) { (*Ab) = (*A)->b ; (*A)->b = NULL ; }
-            if (Ax != NULL) { (*Ax) = (*A)->x ; (*A)->x = NULL ; }
-            if (!packing)
+            GB_import_give_back (*A, Ap, Ah, Ab, Ai, Ax) ;
+            if (packing)
+            {
+                // for pack methods: A is left with no content
+                GB_phybix_free (*A) ;
+            }
+            else
             {
                 // for import methods: free the matrix handle as well
                 GB_Matrix_free (A) ;

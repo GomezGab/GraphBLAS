@@ -57,16 +57,22 @@ GrB_Info GB_convert_full_to_sparse      // convert matrix from full to sparse
 
     Ap = GB_MALLOC_MEMORY (avdim+1, psize, &Ap_mem) ;
     Ai = GB_MALLOC_MEMORY (anz, isize, &Ai_mem) ;
-    if (Ap == NULL || Ai == NULL)
+    GrB_Info info = GB_cow_adopt_new (A, GB_COW_PTR_P, &Ap, Ap_mem) ;
+    if (info == GrB_SUCCESS)
     { 
-        // out of memory
-        GB_FREE_MEMORY (&Ap, Ap_mem) ;
+        info = GB_cow_adopt_new (A, GB_COW_PTR_I, &Ai, Ai_mem) ;
+        if (info != GrB_SUCCESS)
+        { 
+            // A->p was absent, since A is full
+            GB_cow_drop (A, GB_COW_PTR_P) ;
+        }
+    }
+    if (info != GrB_SUCCESS)
+    { 
+        // out of memory: A is unchanged
         GB_FREE_MEMORY (&Ai, Ai_mem) ;
         return (GrB_OUT_OF_MEMORY) ;
     }
-
-    GB_cow_adopt (A, GB_COW_PTR_P, &Ap, Ap_mem) ;
-    GB_cow_adopt (A, GB_COW_PTR_I, &Ai, Ai_mem) ;
     A->p_is_32 = Ap_is_32 ;
     A->j_is_32 = Aj_is_32 ;
     A->i_is_32 = Ai_is_32 ;

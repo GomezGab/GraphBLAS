@@ -8,8 +8,9 @@
 //------------------------------------------------------------------------------
 
 #include "GB_container.h"
+#include "pending/GB_Pending.h"
 
-void GB_vector_load
+GrB_Info GB_vector_load
 (
     // input/output:
     GrB_Vector V,           // vector to load from the C array X
@@ -24,14 +25,44 @@ void GB_vector_load
 {
 
     //--------------------------------------------------------------------------
-    // clear prior content of V and load X, making V a dense GrB_Vector
+    // V->x becomes X
+    //--------------------------------------------------------------------------
+
+    // V adopts X before anything else in V changes, so that V and (*X) are
+    // unchanged if out of memory.  The reference counter that V->x gives up
+    // is reused if it is in the arena of X: the spare kept by an unload of V
+    // (GB_cow_unload), or the counter of a block that V->x held alone.  An
+    // unload followed by a load in the same arena thus neither allocates nor
+    // frees anything.  A read-only X gets no counter, and cannot fail.
+
+    if (readonly && (*X) != NULL)
+    { 
+        GB_cow_adopt_readonly ((GrB_Matrix) V, GB_COW_PTR_X, *X, X_mem) ;
+    }
+    else
+    { 
+        // (*X) is set to NULL, to tell the caller that X has been moved into V
+        GrB_Info info = GB_cow_adopt ((GrB_Matrix) V, GB_COW_PTR_X, X, X_mem) ;
+        if (info != GrB_SUCCESS)
+        { 
+            // out of memory: V and (*X) are unchanged
+            return (info) ;
+        }
+    }
+
+    //--------------------------------------------------------------------------
+    // clear the rest of V, making V a dense GrB_Vector
     //--------------------------------------------------------------------------
 
     // V->user_name is preserved; all other content is freed.  get/set controls
     // (hyper_switch, bitmap_switch, [pji]_control, etc) are preserved, except
     // that V->sparsity_control is revised to allow V to become a full vector.
 
-    GB_phybix_free ((GrB_Matrix) V) ;
+    GB_phy_free ((GrB_Matrix) V) ;
+    GB_cow_drop ((GrB_Matrix) V, GB_COW_PTR_B | GB_COW_PTR_I) ;
+    GB_Pending_free (&(V->Pending)) ;
+    GB_FREE_MEMORY (&(V->logger), V->logger_mem) ;
+    V->nzombies = 0 ;
 
     V->type = type ;
     V->plen = -1 ;
@@ -48,21 +79,9 @@ void GB_vector_load
     V->j_is_32 = false ;
     V->i_is_32 = false ;
 
-    //--------------------------------------------------------------------------
-    // load the content into V
-    //--------------------------------------------------------------------------
-
-    V->x = (*X) ;
-    V->x_shallow = (V->x == NULL) ? false : readonly ;
-    V->x_mem = X_mem ;      // memsize and data_arena
-    if (!readonly)
-    { 
-        // tell the caller that X has been moved into V
-        (*X) = NULL ;
-    }
-
     // V is now a valid GrB_Vector of length n, in the full format
     V->magic = GB_MAGIC ;
+    return (GrB_SUCCESS) ;
 }
 
 //------------------------------------------------------------------------------
@@ -84,6 +103,10 @@ void GB_vector_load_from
     // move the array of A into V->x (its mem state, read-only flag, and
     // reference counter move with it)
     void *nothing = NULL ;
+    #ifdef GB_DEBUG
+    GrB_Info info =
+    #endif
     GB_vector_load (V, &nothing, type, n, 0, false) ;
+    ASSERT (info == GrB_SUCCESS) ;      // a NULL block cannot fail
     GB_cow_steal_to ((GrB_Matrix) V, GB_COW_PTR_X, A, which) ;
 }

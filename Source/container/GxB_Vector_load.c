@@ -112,7 +112,17 @@ GrB_Info GxB_Vector_load
         GB_Global_memtable_add (*X, X_mem) ;
     }
 
-    GB_vector_load (V, X, type, n, X_mem, readonly) ;
+    void *X_input = (*X) ;
+    GrB_Info info = GB_vector_load (V, X, type, n, X_mem, readonly) ;
+    if (info != GrB_SUCCESS)
+    { 
+        // out of memory: V is unchanged, and X still belongs to the user
+        if (!readonly)
+        { 
+            GB_Global_memtable_remove (X_input) ;
+        }
+        return (info) ;
+    }
 
     //--------------------------------------------------------------------------
     // return result

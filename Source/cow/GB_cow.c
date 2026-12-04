@@ -797,6 +797,37 @@ GrB_Info GB_cow_adopt
 }
 
 //------------------------------------------------------------------------------
+// GB_cow_adopt_new: a matrix takes a block that GraphBLAS just allocated
+//------------------------------------------------------------------------------
+
+GrB_Info GB_cow_adopt_new
+(
+    // input/output:
+    GrB_Matrix C,           // matrix that adopts the block
+    // input:
+    int which,              // a single array, not GB_COW_PTR_Y
+    // input/output:
+    void **ptr,             // the block; set to NULL on output
+    // input:
+    uint64_t ptr_mem        // size and arena of the block
+)
+{
+
+    if ((*ptr) == NULL)
+    { 
+        // the allocation of the block failed
+        return (GrB_OUT_OF_MEMORY) ;
+    }
+    GrB_Info info = GB_cow_adopt (C, which, ptr, ptr_mem) ;
+    if (info != GrB_SUCCESS)
+    { 
+        // out of memory: no counter for the block, so free it
+        GB_FREE_MEMORY (ptr, ptr_mem) ;
+    }
+    return (info) ;
+}
+
+//------------------------------------------------------------------------------
 // GB_cow_adopt_readonly: a matrix views a block that GraphBLAS does not own
 //------------------------------------------------------------------------------
 

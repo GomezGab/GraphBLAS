@@ -275,12 +275,17 @@ GrB_Info GB_convert_hyper_to_sparse // convert hypersparse to sparse
             }
         }
 
-        // free the old A->p, A->h, and A->Y hyperlist content.
-        // this clears A->nvec_nonempty so it must be restored below.
-        GB_phy_free (A) ;
+        // transplant the new vector pointers, reusing the counter of the old
+        // A->p if A held it alone
+        if (GB_cow_adopt_new (A, GB_COW_PTR_P, &Ap_new, Ap_new_mem)
+            != GrB_SUCCESS)
+        { 
+            // out of memory: A is unchanged
+            return (GrB_OUT_OF_MEMORY) ;
+        }
 
-        // transplant the new vector pointers; matrix is no longer hypersparse
-        GB_cow_adopt (A, GB_COW_PTR_P, &Ap_new, Ap_new_mem) ;
+        // free the old A->h and A->Y; the matrix is no longer hypersparse
+        GB_hy_free (A) ;
         ASSERT (A->h == NULL && A->h_refs == NULL) ;
         A->nvec = n ;
         GB_nvec_nonempty_set (A, nvec_nonempty) ;

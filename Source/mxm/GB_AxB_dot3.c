@@ -317,40 +317,44 @@ GrB_Info GB_AxB_dot3                // C<M> = A'*B using dot product method
     //--------------------------------------------------------------------------
 
     size_t cisize = (Ci_is_32) ? sizeof (uint32_t) : sizeof (uint64_t) ;
-    C->x_mem = mem ;
-    C->i_mem = mem ;
+    void *Ci_new = NULL ; uint64_t Ci_new_mem = mem ;
+    void *Cx_new = NULL ; uint64_t Cx_new_mem = mem ;
 
     if (sizeof (float) == sizeof (uint32_t) && Ci_is_32)
     { 
         // transplant Cwork as C->i, and allocate just C->x
-        C->i = (void *) Cwork ;
-        C->i_mem = Cwork_mem ;
+        Ci_new = (void *) Cwork ;
+        Ci_new_mem = Cwork_mem ;
         Cwork = NULL ; Cwork_mem = 0 ;
-        C->x = GB_XALLOC_MEMORY (false, C_iso, cnz+1, C->type->size,
-            &(C->x_mem)) ;
+        Cx_new = GB_XALLOC_MEMORY (false, C_iso, cnz+1, C->type->size,
+            &Cx_new_mem) ;
     }
     else if (sizeof (float) == C->type->size && !C_iso)
     { 
         // transplant Cwork as C->x, and allocate just C->i
-        C->i = GB_MALLOC_MEMORY (cnz+1, cisize, &(C->i_mem)) ;
-        C->x = (void *) Cwork ;
-        C->x_mem = Cwork_mem ;
+        Ci_new = GB_MALLOC_MEMORY (cnz+1, cisize, &Ci_new_mem) ;
+        Cx_new = (void *) Cwork ;
+        Cx_new_mem = Cwork_mem ;
         Cwork = NULL ; Cwork_mem = 0 ;
     }
     else
     { 
         // otherwise, free Cwork and allocate both C->i and C->x
         GB_FREE_MEMORY (&Cwork, Cwork_mem) ;
-        C->i = GB_MALLOC_MEMORY (cnz+1, cisize, &(C->i_mem)) ;
-        C->x = GB_XALLOC_MEMORY (false, C_iso, cnz+1, C->type->size,
-            &(C->x_mem)) ;
+        Ci_new = GB_MALLOC_MEMORY (cnz+1, cisize, &Ci_new_mem) ;
+        Cx_new = GB_XALLOC_MEMORY (false, C_iso, cnz+1, C->type->size,
+            &Cx_new_mem) ;
     }
 
     // Cwork has either been transplanted into C as C->i or C->x, or it has
     // been freed.
     ASSERT (Cwork == NULL) ;
 
-    if (C->i == NULL || C->x == NULL)
+    // C adopts C->i and C->x, each with its reference counter; each block is
+    // freed if that fails
+    GrB_Info info_i = GB_cow_adopt_new (C, GB_COW_PTR_I, &Ci_new, Ci_new_mem) ;
+    GrB_Info info_x = GB_cow_adopt_new (C, GB_COW_PTR_X, &Cx_new, Cx_new_mem) ;
+    if (info_i != GrB_SUCCESS || info_x != GrB_SUCCESS)
     { 
         // out of memory
         GB_FREE_ALL ;

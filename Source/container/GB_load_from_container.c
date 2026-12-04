@@ -123,13 +123,14 @@ GrB_Info GB_load_from_container // GxB_Container -> GrB_Matrix
                 // allocate space for A->h of type Ah_type for a single entry
                 // Ah_type is uint32 or uint64, so sizeof (uint64_t) is fine.
                 plen = 0 ;
-                A->h = GB_CALLOC_MEMORY (1, sizeof (uint64_t), &(A->h_mem)) ;
-                if (A->h == NULL)
+                uint64_t Ah_mem = GB_mem (A->data_arena, 0) ;
+                void *Ah = GB_CALLOC_MEMORY (1, sizeof (uint64_t), &Ah_mem) ;
+                if (GB_cow_adopt_new (A, GB_COW_PTR_H, &Ah, Ah_mem)
+                    != GrB_SUCCESS)
                 { 
                     GB_FREE_ALL ;
                     return (GrB_OUT_OF_MEMORY) ;
                 }
-                A->h_shallow = false ;
             }
             else
             { 

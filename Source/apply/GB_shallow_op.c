@@ -162,15 +162,10 @@ GrB_Info GB_shallow_op      // create shallow matrix and apply operator
     //--------------------------------------------------------------------------
 
     // allocate new space for the numerical values of C; use calloc if bitmap
-    C->x_mem = mem ;
-    C->x = GB_XALLOC_MEMORY (GB_IS_BITMAP (C), C_iso, anz,
-        C->type->size, &(C->x_mem)) ;
-    if (C->x == NULL)
-    { 
-        // out of memory
-        GB_FREE_ALL ;
-        return (GrB_OUT_OF_MEMORY) ;
-    }
+    uint64_t Cx_mem = mem ;
+    void *Cx = GB_XALLOC_MEMORY (GB_IS_BITMAP (C), C_iso, anz,
+        C->type->size, &Cx_mem) ;
+    GB_OK (GB_cow_adopt_new (C, GB_COW_PTR_X, &Cx, Cx_mem)) ;
 
     GB_OK (GB_apply_op ((GB_void *) C->x, data_arena, C->type, C_code_iso, op,
         scalar, binop_bind1st, flipij, A, Werk)) ;

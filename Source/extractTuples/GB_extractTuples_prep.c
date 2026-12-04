@@ -68,7 +68,8 @@ GrB_Info GB_extractTuples_prep
         GB_cow_unload ((GrB_Matrix) V, GB_COW_PTR_X, &Vx, &Vx_mem, &readonly) ;
         ASSERT (info == GrB_SUCCESS && !readonly) ;
     }
-    GB_phybix_free ((GrB_Matrix) V) ;
+    // The rest of V is freed when Vx is loaded back below.  V keeps the
+    // counter of V->x as a spare for that load, so it does not allocate one.
 
     //--------------------------------------------------------------------------
     // ensure Vx is large enough
@@ -84,6 +85,8 @@ GrB_Info GB_extractTuples_prep
         Vx = GB_MALLOC_MEMORY (n, vtype->size, &Vx_mem) ;
         if (Vx == NULL)
         { 
+            // V may have lost V->x above, so it must not look valid
+            GB_phybix_free ((GrB_Matrix) V) ;
             return (GrB_OUT_OF_MEMORY) ;
         }
     }
@@ -92,7 +95,13 @@ GrB_Info GB_extractTuples_prep
     // load Vx back, to create V as a dense nvals-by-1 vector of type vtype
     //--------------------------------------------------------------------------
 
-    GB_vector_load (V, &Vx, vtype, nvals, Vx_mem, false) ;
+    GrB_Info info = GB_vector_load (V, &Vx, vtype, nvals, Vx_mem, false) ;
+    if (info != GrB_SUCCESS)
+    { 
+        // out of memory
+        GB_FREE_MEMORY (&Vx, Vx_mem) ;
+        return (info) ;
+    }
     ASSERT_VECTOR_OK (V, "V prepped", GB0) ;
     return (GrB_SUCCESS) ;
 }

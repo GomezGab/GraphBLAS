@@ -51,13 +51,11 @@ GrB_Info GB_convert_any_to_non_iso // convert iso matrix to non-iso
     if (GB_memsize (A->x_mem) < Ax_memsize_required || A->x_shallow ||
         GB_cow_is_shared (A, GB_COW_PTR_X))
     {
-        // let go of the old space
-        GB_cow_drop (A, GB_COW_PTR_X) ;
-        // allocate the new space
-        A->x_mem = GB_mem (A->data_arena, 0) ;
-        A->x = GB_MALLOC_MEMORY (anz, asize, &(A->x_mem)) ;
-        A->x_shallow = false ;
-        if (A->x == NULL)
+        // allocate the new space; A lets go of the old space when it adopts
+        // the new one
+        uint64_t Ax_mem = GB_mem (A->data_arena, 0) ;
+        void *Ax = GB_MALLOC_MEMORY (anz, asize, &Ax_mem) ;
+        if (GB_cow_adopt_new (A, GB_COW_PTR_X, &Ax, Ax_mem) != GrB_SUCCESS)
         { 
             // out of memory
             GB_phybix_free (A) ;
