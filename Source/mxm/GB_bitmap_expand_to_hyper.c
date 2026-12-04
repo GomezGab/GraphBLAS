@@ -192,9 +192,13 @@ GrB_Info GB_bitmap_expand_to_hyper
 
     // C is bitmap or full, so its P, H, and I are absent.  If out of memory,
     // GB_cow_adopt_new frees the block it was given, and GB_FREE_ALL the rest.
+    // Ch exists only if B is hypersparse.
     GrB_Info info ;
     GB_OK (GB_cow_adopt_new (C, GB_COW_PTR_P, (void **) &Cp, Cp_mem)) ;
-    GB_OK (GB_cow_adopt_new (C, GB_COW_PTR_H, (void **) &Ch, Ch_mem)) ;
+    if (B_is_hyper)
+    { 
+        GB_OK (GB_cow_adopt_new (C, GB_COW_PTR_H, (void **) &Ch, Ch_mem)) ;
+    }
     GB_OK (GB_cow_adopt_new (C, GB_COW_PTR_I, (void **) &Ci, Ci_mem)) ;
     C->nzombies = (C_is_bitmap) ? (cnz - C->nvals) : 0 ;
     C->vdim = cvdim_final ;
