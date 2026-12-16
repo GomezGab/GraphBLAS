@@ -22,6 +22,12 @@ bool GB_any_aliased             // determine if A and B are aliased in any way
 ) ;
 
 // GB_all_aliased is true if A and B are identical 
+bool GB_any_shared              // true if A and B hold any array in common
+(
+    GrB_Matrix A,           // input A matrix
+    GrB_Matrix B            // input B matrix
+) ;
+
 bool GB_all_aliased         // determine if A and B are all aliased
 (
     GrB_Matrix A,           // input A matrix

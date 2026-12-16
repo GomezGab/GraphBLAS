@@ -298,8 +298,17 @@ GrB_Info GB_accum_mask          // C<M> = accum (C,T)
     // GB_transplant for Z=T and GB_transplant_conform in GB_mask for C=Z).
     // So in this case, GB_subassign takes more work.
 
-    if (GB_any_aliased (C, M)) GBURBLE ("(C aliased with M) ") ;
-    if (GB_any_aliased (C, T)) GBURBLE ("(C aliased with T) ") ;
+    // The alias test here is a proxy for "T is a copy of C" (C<M>=C, where T
+    // is a shallow copy of C, or T derived from a copy of C that shares its
+    // arrays).  In that case tnz == cnz, so the subassign heuristic below
+    // would pass, and GB_subassign would clear C (C_replace) and re-insert
+    // every entry of T as a pending tuple: O(nnz(C)) tuple assembly instead
+    // of the single pass of the masker.  Neither method needs to know whether
+    // the arrays are shallow or shared (GB_subassign owns what it writes);
+    // only the choice of method does, so GB_any_shared (same content) is used
+    // here, not GB_any_aliased (would an in-place write change the other).
+    if (GB_any_shared (C, M)) GBURBLE ("(C aliased with M) ") ;
+    if (GB_any_shared (C, T)) GBURBLE ("(C aliased with T) ") ;
 
     bool use_subassign = false ;
 
@@ -319,7 +328,7 @@ GrB_Info GB_accum_mask          // C<M> = accum (C,T)
             // C): use GB_subassign if the update is small (resulting in a small
             // number of pending tuples), and if C is not aliased with M or T.
             use_subassign = (tnz + cnpending <= cnz)
-                && !GB_any_aliased (C, M) && !GB_any_aliased (C, T) ;
+                && !GB_any_shared (C, M) && !GB_any_shared (C, T) ;
         }
     }
 
