@@ -1015,6 +1015,7 @@ GB_JIT_CUDA_KERNEL_BUILDER_PROTO (GB_jit_kernel)
     GB_GET_CALLBACK (GB_malloc_memory) ;
     GB_GET_CALLBACK (GB_new_bix) ;
     GB_GET_CALLBACK (GB_Matrix_free) ;
+    GB_GET_CALLBACK (GB_cow_adopt_new) ;
     #endif
 
     //--------------------------------------------------------------------------
@@ -1764,11 +1765,11 @@ GB_JIT_CUDA_KERNEL_BUILDER_PROTO (GB_jit_kernel)
     #if GB_TRANSPLANT_IS_POSSIBLE
     if (Sx_transplant)
     {
-        // transplant Sx (aliased to W_2) into T->x; W_2 is not freed when done
-        T->x = Sx ;
-        T->x_mem = W_2_mem ;
+        // transplant Sx (aliased to W_2) into T->x, which gets its reference
+        // counter.  W_2 is set to NULL, so it is not freed when done.
         Sx = NULL ;
-        W_2 = NULL ; W_2_mem = 0 ;
+        GB_OK (GB_cow_adopt_new (T, GB_COW_PTR_X, &W_2, W_2_mem)) ;
+        W_2_mem = 0 ;
     }
     #endif
 

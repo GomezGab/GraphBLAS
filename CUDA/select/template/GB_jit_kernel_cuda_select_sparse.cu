@@ -622,6 +622,7 @@ GB_JIT_CUDA_KERNEL_SELECT_SPARSE_PROTO (GB_jit_kernel)
     GB_GET_CALLBACK (GB_free_memory) ;
     GB_GET_CALLBACK (GB_malloc_memory) ;
     GB_GET_CALLBACK (GB_bix_alloc) ;
+    GB_GET_CALLBACK (GB_cow_adopt_new) ;
 
     //--------------------------------------------------------------------------
     // declare workspace
@@ -948,27 +949,18 @@ GB_JIT_CUDA_KERNEL_SELECT_SPARSE_PROTO (GB_jit_kernel)
     // phase 6: construct Cp and Ch
     //--------------------------------------------------------------------------
 
-    // The caller has already allocated C->p, C->h for a user-returnable empty
-    // hypersparse matrix.  Free them here before reallocating them.
-    GB_FREE_MEMORY (&(C->p), C->p_mem) ;
-    GB_FREE_MEMORY (&(C->h), C->h_mem) ;
-
-    // Allocate Cp and Ch
+    // Allocate Cp and Ch.  The caller has already allocated C->p, C->h for a
+    // user-returnable empty hypersparse matrix.  They are freed when C adopts
+    // the new ones, which keep their reference counters.
     C->plen = cnvec ;
     C->nvec = cnvec ;
     C->nvec_nonempty = cnvec ;
-    C->p_mem = mem ;
-    C->h_mem = mem ;
-    C->p = (GB_Cp_TYPE *) GB_MALLOC_MEMORY (C->plen+1, sizeof (GB_Cp_TYPE),
-        &(C->p_mem)) ;
-    C->h = (GB_Cj_TYPE *) GB_MALLOC_MEMORY (C->plen, sizeof (GB_Cj_TYPE),
-        &(C->h_mem)) ;
-    if (C->p == NULL || C->h == NULL)
-    {
-        // out of memory
-        GB_FREE_ALL ;
-        return (GrB_OUT_OF_MEMORY) ;
-    }
+    uint64_t Cp_mem = mem ;
+    void *Cp_new = GB_MALLOC_MEMORY (C->plen+1, sizeof (GB_Cp_TYPE), &Cp_mem) ;
+    GB_OK (GB_cow_adopt_new (C, GB_COW_PTR_P, &Cp_new, Cp_mem)) ;
+    uint64_t Ch_mem = mem ;
+    void *Ch_new = GB_MALLOC_MEMORY (C->plen, sizeof (GB_Cj_TYPE), &Ch_mem) ;
+    GB_OK (GB_cow_adopt_new (C, GB_COW_PTR_H, &Ch_new, Ch_mem)) ;
 
     // input:
     // Ck0: -1 [ 0 0 0 1|4 5 5 5|6 6 6 ]

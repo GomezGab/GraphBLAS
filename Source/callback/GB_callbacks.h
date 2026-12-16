@@ -31,6 +31,7 @@ GB_CALLBACK_BITMAP_ASSIGN_TO_FULL_PROTO (GB_bitmap_assign_to_full) ;
 GB_CALLBACK_P_SLICE_PROTO (GB_p_slice) ;
 GB_CALLBACK_NEW_BIX_PROTO (GB_new_bix) ;
 GB_CALLBACK_MATRIX_FREE_PROTO (GB_Matrix_free) ;
+GB_CALLBACK_COW_ADOPT_NEW_PROTO (GB_cow_adopt_new) ;
 
 #endif
 

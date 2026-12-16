@@ -35,6 +35,7 @@ typedef GB_CALLBACK_BITMAP_ASSIGN_TO_FULL_PROTO ((*GB_bitmap_assign_to_full_f));
 typedef GB_CALLBACK_P_SLICE_PROTO ((*GB_p_slice_f)) ;
 typedef GB_CALLBACK_NEW_BIX_PROTO ((*GB_new_bix_f)) ;
 typedef GB_CALLBACK_MATRIX_FREE_PROTO ((*GB_Matrix_free_f)) ;
+typedef GB_CALLBACK_COW_ADOPT_NEW_PROTO ((*GB_cow_adopt_new_f)) ;
 
 //------------------------------------------------------------------------------
 // GB_callback: a struct to pass to kernels to give them their callback methods
@@ -64,6 +65,7 @@ typedef struct
     GB_abort_f                  GB_abort_func ;
     GB_new_bix_f                GB_new_bix_func ;
     GB_Matrix_free_f            GB_Matrix_free_func ;
+    GB_cow_adopt_new_f          GB_cow_adopt_new_func ;
 }
 GB_callback_struct ;
 

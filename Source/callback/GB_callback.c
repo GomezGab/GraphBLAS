@@ -34,5 +34,6 @@ GB_callback_struct GB_callback =
     .GB_abort_func                  = GB_abort,
     .GB_new_bix_func                = GB_new_bix,
     .GB_Matrix_free_func            = GB_Matrix_free,
+    .GB_cow_adopt_new_func          = GB_cow_adopt_new,
 } ;
 

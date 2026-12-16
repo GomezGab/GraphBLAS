@@ -55,17 +55,10 @@
 #define GB_COW_H
 
 //------------------------------------------------------------------------------
-// Bit mask of the phybix arrays
+// Bit mask of the phybix arrays: GB_COW_PTR_P, _H, _Y, _B, _I, _X
 //------------------------------------------------------------------------------
 
-#define GB_COW_PTR_P      1
-#define GB_COW_PTR_H      2
-#define GB_COW_PTR_Y      4
-#define GB_COW_PTR_B      8
-#define GB_COW_PTR_I      16
-#define GB_COW_PTR_X      32
-#define GB_COW_PTR_PHBIX  59
-#define GB_COW_PTR_PHYBIX 63
+#include "cow/include/GB_cow_ptr.h"
 
 //------------------------------------------------------------------------------
 // a raw C array <-> a matrix

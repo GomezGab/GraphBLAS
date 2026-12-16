@@ -716,6 +716,7 @@ GB_JIT_CUDA_KERNEL_EWISE_SPARSE_PROTO (GB_jit_kernel)
     GB_GET_CALLBACKS ;
     GB_GET_CALLBACK (GB_malloc_memory) ;
     GB_GET_CALLBACK (GB_bix_alloc) ;
+    GB_GET_CALLBACK (GB_cow_adopt_new) ;
 
     // alpha_scalar_in and beta_scalar_in are unused (no set union here)
 
@@ -795,20 +796,19 @@ GB_JIT_CUDA_KERNEL_EWISE_SPARSE_PROTO (GB_jit_kernel)
         GB_OK (GB_bix_alloc (C, anz,
             GB_A_IS_HYPER ? GxB_HYPERSPARSE : GxB_SPARSE,
             /* bitmap_calloc: */ false, /* numeric: */ true, GB_C_ISO)) ;
-        C->p_mem = mem ;
-        C->p = GB_MALLOC_MEMORY (A->nvec + 1, sizeof (GB_Cp_TYPE),
-            &(C->p_mem)) ;
+
+        // C adopts C->p and C->h, so that each gets its reference counter.
+        // C->h is NULL on input.  If out of memory, the caller frees C.
+        uint64_t Cp_mem = mem ;
+        void *Cp_new = GB_MALLOC_MEMORY (A->nvec + 1, sizeof (GB_Cp_TYPE),
+            &Cp_mem) ;
+        GB_OK (GB_cow_adopt_new (C, GB_COW_PTR_P, &Cp_new, Cp_mem)) ;
         #if GB_A_IS_HYPER
-        C->h_mem = mem ;
-        C->h = GB_MALLOC_MEMORY (A->nvec, sizeof (GB_Cj_TYPE), &(C->h_mem)) ;
-        #else
-        C->h = NULL ;
+        uint64_t Ch_mem = mem ;
+        void *Ch_new = GB_MALLOC_MEMORY (A->nvec, sizeof (GB_Cj_TYPE),
+            &Ch_mem) ;
+        GB_OK (GB_cow_adopt_new (C, GB_COW_PTR_H, &Ch_new, Ch_mem)) ;
         #endif
-        if (C->p == NULL || (GB_A_IS_HYPER && C->h == NULL))
-        {
-            GB_FREE_ALL ;
-            return (GrB_OUT_OF_MEMORY) ;
-        }
         C->nvec = A->nvec ;
         C->plen = A->nvec ;
 
@@ -941,24 +941,24 @@ GB_JIT_CUDA_KERNEL_EWISE_SPARSE_PROTO (GB_jit_kernel)
     // phase 7: construct Cp and Ch  (skipped if C is a vector)
     //--------------------------------------------------------------------------
 
-    // allocate C->p and C->h  (output: managed memory; the host reads them)
-    C->p_mem = mem ;
-    C->p = GB_MALLOC_MEMORY (cnvec+1, sizeof (GB_Cp_TYPE), &(C->p_mem)) ;
+    // allocate C->p and C->h  (output: managed memory; the host reads them).
+    // Each must get its reference counter, so C adopts them.  C->h is NULL on
+    // input.  If out of memory, the caller frees C.
+    uint64_t Cp_mem = mem ;
+    void *Cp_new = GB_MALLOC_MEMORY (cnvec+1, sizeof (GB_Cp_TYPE), &Cp_mem) ;
+    GB_OK (GB_cow_adopt_new (C, GB_COW_PTR_P, &Cp_new, Cp_mem)) ;
     if (C->vdim == 1)
     {
-        C->h = NULL ;
+        // C is a sparse vector
         C->plen = 1 ;
     }
     else
     {
-        C->h_mem = mem ;
-        C->h = GB_MALLOC_MEMORY (cnvec, sizeof (GB_Cj_TYPE), &(C->h_mem)) ;
+        // C is a hypersparse matrix
+        uint64_t Ch_mem = mem ;
+        void *Ch_new = GB_MALLOC_MEMORY (cnvec, sizeof (GB_Cj_TYPE), &Ch_mem) ;
+        GB_OK (GB_cow_adopt_new (C, GB_COW_PTR_H, &Ch_new, Ch_mem)) ;
         C->plen = cnvec ;
-    }
-    if (C->p == NULL || (C->h == NULL && C->vdim != 1))
-    {
-        GB_FREE_ALL ;
-        return (GrB_OUT_OF_MEMORY) ;
     }
 
     C->nvec = cnvec ;

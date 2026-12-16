@@ -76,7 +76,9 @@
   asked for one (a read-only load or unload). The two places a view can
   escape copy read-only arrays: `GB_transplant` and `GB_dup_worker`.
 - Ownership is claimed by the non-kernel caller, before any kernel (factory,
-  generic, JIT, PreJIT, CUDA) runs. Kernels never own, drop, or read `_refs`.
+  generic, JIT, PreJIT, CUDA) runs. Kernels never own, share, or read
+  `_refs`; a CUDA kernel that allocates an array of its output gives it to
+  the matrix with the `GB_cow_adopt_new` callback.
 - A claim names only the arrays the method writes (`GB_COW_PTR_X`,
   `GB_COW_PTR_I` for zombies, ...). Never a blanket claim.
 
@@ -229,14 +231,15 @@ int64_t *p_refs, *h_refs, *b_refs, *i_refs, *x_refs ;   // 40 bytes
   `GB_cow_adopt_new`. A user's block (import, pack, `GxB_Vector_load`) goes
   through `GB_cow_adopt`, so that on failure it is still the user's; import
   gives back the arrays it had already adopted with `GB_cow_unload`.
-- **Not converted, and wrong with CUDA enabled**: five direct stores in four
-  CUDA JIT kernels (`GB_jit_kernel_cuda_ewise_sparse.cu` C->p/h,
-  `..._ewise_vssp.cu` C->p/h in both of its methods, `..._select_sparse.cu`
-  C->p/h, `..._builder.cu` T->x). The arrays they store have no counter,
-  which `GB_cow_ok` rejects. A JIT kernel reaches the library only through
-  `GB_callback`, so either add a `GB_cow_adopt_new` callback and put the
-  `GB_COW_PTR_*` masks in a header the kernels see, or have the host code
-  that calls the kernel adopt the arrays when it returns.
+- Four CUDA JIT kernels allocate an array of their output matrix
+  (`GB_jit_kernel_cuda_ewise_sparse.cu`, `..._ewise_vssp.cu` and
+  `..._select_sparse.cu` C->p/h, `..._builder.cu` T->x). A JIT kernel reaches
+  the library only through `GB_callback`, so they call `GB_cow_adopt_new` as
+  a callback. It is the last member of the struct, so CPU kernels compiled
+  before it was added still work. The `GB_COW_PTR_*` masks are in
+  `Source/cow/include/GB_cow_ptr.h`, which goes into the JIT package. The
+  CUDA code is type-checked with stub headers only, never compiled by nvcc or
+  run.
 - Realloc (`GB_ix_realloc`, `GB_hyper_realloc`, `GB_convert_int`) requires
   the caller to own the array first.
 - Own for overwrite sites: `GB_subassign_24` (C = A, dense),
@@ -328,5 +331,5 @@ of `gg/CoW-pr`). Both have the eager counters and the `GB_cow` names.
 | 5 | rename `_shallow` -> `_readonly`, `GB_is_shallow` -> `GB_is_readonly`, remove `Y_shallow` and dead shallow helpers | not done |
 | 6 | `GxB_MATERIALIZE_OWN`, read-only unload | not done |
 | 7 | eager counters and `GB_cow` names in the layer (`gg/CoW-pr`) | done |
-| 8 | the same in `gg/CoW-v3`: every allocation into a matrix through adopt (`GB_cow_adopt_new`) | done, except the five CUDA JIT stores |
+| 8 | the same in `gg/CoW-v3`: every allocation into a matrix through adopt (`GB_cow_adopt_new`) | done; the CUDA kernels are not yet run on a GPU |
 

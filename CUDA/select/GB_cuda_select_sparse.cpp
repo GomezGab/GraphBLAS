@@ -108,7 +108,7 @@ GrB_Info GB_cuda_select_sparse
     if (C->nvec == C->vdim)
     {
         // C hypersparse with all vectors present; quick convert to sparse
-        GB_FREE_MEMORY (&(C->h), C->h_mem) ;
+        GB_cow_drop (C, GB_COW_PTR_H) ;
     }
 
     //--------------------------------------------------------------------------

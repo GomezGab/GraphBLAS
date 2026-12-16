@@ -315,5 +315,14 @@ void GX_Matrix_free             /* free a matrix */                         \
     GrB_Matrix *Ahandle         /* handle of matrix to free */              \
 )
 
+#define GB_CALLBACK_COW_ADOPT_NEW_PROTO(GX_cow_adopt_new)                   \
+GrB_Info GX_cow_adopt_new   /* a matrix takes a block just allocated */     \
+(                                                                           \
+    GrB_Matrix C,           /* matrix that adopts the block */              \
+    int which,              /* a single array, not GB_COW_PTR_Y */          \
+    void **ptr,             /* the block; set to NULL on output */          \
+    uint64_t ptr_mem        /* size and arena of the block */               \
+)
+
 #endif
 
