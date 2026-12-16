@@ -221,27 +221,53 @@ GrB_Info GB_emult_02_phase1 // symbolic analysis for GB_emult_02 and GB_emult_03
     // copy pattern into C
     //--------------------------------------------------------------------------
 
-    // FUTURE: could make these components of C shallow instead of memcpy
+    // Each array of C below has the same integer size as the corresponding
+    // array of A.  It is shared with A if it can be (none of them is modified
+    // later: the kernel for Method2/3(b) writes only C->x), and copied
+    // otherwise.
 
     size_t cpsize = Cp_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
     size_t cjsize = Cj_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
     size_t cisize = Ci_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
 
     if (GB_IS_HYPERSPARSE (A))
-    { 
-        // copy A->h into C->h
-        GB_memcpy (C->h, GB_arena (C->h_mem), Ah, GB_arena (A->h_mem),
-            nvec * cjsize, A_nthreads) ;
+    {
+        // C->h is A->h
+        ASSERT (Cj_is_32 == A->j_is_32) ;
+        if (GB_cow_can_share (A, GB_COW_PTR_H, data_arena))
+        { 
+            GB_cow_share_to (C, GB_COW_PTR_H, A, GB_COW_PTR_H) ;
+        }
+        else
+        { 
+            GB_memcpy (C->h, GB_arena (C->h_mem), Ah, GB_arena (A->h_mem),
+                nvec * cjsize, A_nthreads) ;
+        }
     }
 
     if (C_has_pattern_of_A)
-    { 
+    {
         // Method2/3(b): B is full and no mask present, so the pattern of C is
         // the same as the pattern of A
-        GB_memcpy (Cp, GB_arena (C->p_mem), Ap, GB_arena (A->p_mem),
-            (nvec+1) * cpsize, A_nthreads) ;
-        GB_memcpy (C->i, GB_arena (C->i_mem), Ai, GB_arena (A->i_mem),
-            cnz * cisize, A_nthreads) ;
+        ASSERT (Cp_is_32 == A->p_is_32 && Ci_is_32 == A->i_is_32) ;
+        if (GB_cow_can_share (A, GB_COW_PTR_P, data_arena))
+        { 
+            GB_cow_share_to (C, GB_COW_PTR_P, A, GB_COW_PTR_P) ;
+        }
+        else
+        { 
+            GB_memcpy (Cp, GB_arena (C->p_mem), Ap, GB_arena (A->p_mem),
+                (nvec+1) * cpsize, A_nthreads) ;
+        }
+        if (GB_cow_can_share (A, GB_COW_PTR_I, data_arena))
+        { 
+            GB_cow_share_to (C, GB_COW_PTR_I, A, GB_COW_PTR_I) ;
+        }
+        else
+        { 
+            GB_memcpy (C->i, GB_arena (C->i_mem), Ai, GB_arena (A->i_mem),
+                cnz * cisize, A_nthreads) ;
+        }
     }
 
     C->nvals = cnz ;

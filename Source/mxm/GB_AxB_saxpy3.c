@@ -245,10 +245,20 @@ GrB_Info GB_AxB_saxpy3              // C = A*B using Gustavson+Hash
     { 
         // B and C are both hypersparse
         ASSERT (C_sparsity == GxB_HYPERSPARSE) ;
-        int nth = GB_nthreads (cnvec, chunk, nthreads_max) ;
-        GB_cast_int (C->h, cjcode, GB_arena (C->h_mem),
-                     B->h, bjcode, GB_arena (B->h_mem),
-                     cnvec, nth) ;
+        // C->h is shared with B->h if their integer sizes match (C->h is not
+        // modified below), and copied (with a typecast) otherwise
+        if (Cj_is_32 == B->j_is_32 &&
+            GB_cow_can_share (B, GB_COW_PTR_H, data_arena))
+        { 
+            GB_cow_share_to (C, GB_COW_PTR_H, B, GB_COW_PTR_H) ;
+        }
+        else
+        { 
+            int nth = GB_nthreads (cnvec, chunk, nthreads_max) ;
+            GB_cast_int (C->h, cjcode, GB_arena (C->h_mem),
+                         B->h, bjcode, GB_arena (B->h_mem),
+                         cnvec, nth) ;
+        }
         C->nvec = B->nvec ;
     }
     else
