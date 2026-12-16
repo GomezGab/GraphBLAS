@@ -19,6 +19,34 @@
     GB_Matrix_free (&C) ;                   \
 }
 
+// GB_deserialize_array: decompress one array of C from the blob, and give it
+// to C with its reference counter.  On failure, the array is freed and C is
+// unchanged.
+static GrB_Info GB_deserialize_array
+(
+    GrB_Matrix C,
+    int which,                  // GB_COW_PTR_P, _H, _B, _I, or _X
+    int64_t X_len,
+    const GB_void *blob,
+    uint64_t blob_memsize,
+    uint64_t *Sblocks,
+    int32_t nblocks,
+    int32_t method,
+    const int data_arena,
+    uint64_t *s_handle
+)
+{
+    GB_void *X = NULL ;
+    uint64_t X_mem = 0 ;
+    GrB_Info info = GB_deserialize_from_blob (&X, &X_mem, X_len, blob,
+        blob_memsize, Sblocks, nblocks, method, data_arena, s_handle) ;
+    if (info != GrB_SUCCESS)
+    { 
+        return (info) ;
+    }
+    return (GB_cow_adopt_new (C, which, (void **) &X, X_mem)) ;
+}
+
 GrB_Info GB_deserialize             // deserialize a matrix from a blob
 (
     // output:
@@ -216,15 +244,15 @@ GrB_Info GB_deserialize             // deserialize a matrix from a blob
     {
         case GxB_HYPERSPARSE : 
             // decompress Cp, Ch, and Ci
-            GB_OK (GB_deserialize_from_blob ((GB_void **) &(C->p), &(C->p_mem),
+            GB_OK (GB_deserialize_array (C, GB_COW_PTR_P,
                 Cp_len, blob, blob_memsize, Cp_Sblocks, Cp_nblocks, Cp_method,
                 data_arena, &s)) ;
 
-            GB_OK (GB_deserialize_from_blob ((GB_void **) &(C->h), &(C->h_mem),
+            GB_OK (GB_deserialize_array (C, GB_COW_PTR_H,
                 Ch_len, blob, blob_memsize, Ch_Sblocks, Ch_nblocks, Ch_method,
                 data_arena, &s)) ;
 
-            GB_OK (GB_deserialize_from_blob ((GB_void **) &(C->i), &(C->i_mem),
+            GB_OK (GB_deserialize_array (C, GB_COW_PTR_I,
                 Ci_len, blob, blob_memsize, Ci_Sblocks, Ci_nblocks, Ci_method,
                 data_arena, &s)) ;
             break ;
@@ -232,11 +260,11 @@ GrB_Info GB_deserialize             // deserialize a matrix from a blob
         case GxB_SPARSE : 
 
             // decompress Cp and Ci
-            GB_OK (GB_deserialize_from_blob ((GB_void **) &(C->p), &(C->p_mem),
+            GB_OK (GB_deserialize_array (C, GB_COW_PTR_P,
                 Cp_len, blob, blob_memsize, Cp_Sblocks, Cp_nblocks, Cp_method,
                 data_arena, &s)) ;
 
-            GB_OK (GB_deserialize_from_blob ((GB_void **) &(C->i), &(C->i_mem),
+            GB_OK (GB_deserialize_array (C, GB_COW_PTR_I,
                 Ci_len, blob, blob_memsize, Ci_Sblocks, Ci_nblocks, Ci_method,
                 data_arena, &s)) ;
             break ;
@@ -244,7 +272,7 @@ GrB_Info GB_deserialize             // deserialize a matrix from a blob
         case GxB_BITMAP : 
 
             // decompress Cb
-            GB_OK (GB_deserialize_from_blob ((GB_void **) &(C->b), &(C->b_mem),
+            GB_OK (GB_deserialize_array (C, GB_COW_PTR_B,
                 Cb_len, blob, blob_memsize, Cb_Sblocks, Cb_nblocks, Cb_method,
                 data_arena, &s)) ;
             break ;
@@ -255,9 +283,8 @@ GrB_Info GB_deserialize             // deserialize a matrix from a blob
     }
 
     // decompress Cx
-    GB_OK (GB_deserialize_from_blob ((GB_void **) &(C->x), &(C->x_mem), Cx_len,
-        blob, blob_memsize, Cx_Sblocks, Cx_nblocks, Cx_method, data_arena,
-        &s)) ;
+    GB_OK (GB_deserialize_array (C, GB_COW_PTR_X, Cx_len, blob,
+        blob_memsize, Cx_Sblocks, Cx_nblocks, Cx_method, data_arena, &s)) ;
 
     if (C->p != NULL && version <= GxB_VERSION (7,2,0))
     {

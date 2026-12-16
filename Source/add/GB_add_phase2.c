@@ -293,17 +293,23 @@ GrB_Info GB_add_phase2      // C=A+B, C<M>=A+B, or C<!M>=A+B
     if (C_is_sparse_or_hyper)
     { 
         GB_nvec_nonempty_set (C, Cnvec_nonempty) ;
-        C->p = Cp ; C->p_mem = Cp_mem ;
-        (*Cp_handle) = NULL ;
+        info = GB_cow_adopt_new (C, GB_COW_PTR_P, Cp_handle, Cp_mem) ;
         C->nvals = cnz ;
     }
 
     // add Ch as the hypersparse list for C, from GB_add_phase0
-    if (C_is_hyper)
+    if (C_is_hyper && info == GrB_SUCCESS)
     { 
-        C->h = Ch ; C->h_mem = Ch_mem ;
+        info = GB_cow_adopt_new (C, GB_COW_PTR_H, Ch_handle, Ch_mem) ;
         C->nvec = Cnvec ;
-        (*Ch_handle) = NULL ;
+    }
+
+    if (info != GrB_SUCCESS)
+    { 
+        // out of memory; Cp has been freed
+        GB_FREE_ALL ;
+        GB_FREE_MEMORY (Ch_handle, Ch_mem) ;
+        return (info) ;
     }
 
     // now Cp and Ch have been transplanted into C

@@ -52,10 +52,16 @@ GrB_Matrix GB_hyper_shallow         // return C
     C->Y_shallow = false ;
     C->no_hyper_hash = false ;  // C is sparse, this flag is not necessary
 
-    // flag all content of C as shallow
+    // flag all content of C as shallow.  A shallow array is never counted, so
+    // the reference counters copied from A by the memcpy above are removed.
     C->p_shallow = true ;
     C->i_shallow = true ;
     C->x_shallow = true ;
+    C->p_refs = NULL ;
+    C->h_refs = NULL ;
+    C->b_refs = NULL ;
+    C->i_refs = NULL ;
+    C->x_refs = NULL ;
 
     // C reduces in dimension to the # of vectors in A
     C->vdim = C->nvec ;

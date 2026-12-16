@@ -175,17 +175,23 @@ GrB_Info GB_masker_phase2           // phase2 for R = masker (C,M,Z)
     { 
 //      R->nvec_nonempty = Rnvec_nonempty ;
         GB_nvec_nonempty_set (R, Rnvec_nonempty) ;
-        R->p = Rp ; R->p_mem = Rp_mem ;
+        info = GB_cow_adopt_new (R, GB_COW_PTR_P, Rp_handle, Rp_mem) ;
         R->nvals = rnz ;
-        (*Rp_handle) = NULL ;
     }
 
     // add Rh as the hypersparse list for R, from GB_add_phase0
-    if (R_is_hyper)
+    if (R_is_hyper && info == GrB_SUCCESS)
     { 
-        R->h = Rh ; R->h_mem = Rh_mem ;
+        info = GB_cow_adopt_new (R, GB_COW_PTR_H, Rh_handle, Rh_mem) ;
         R->nvec = Rnvec ;
-        (*Rh_handle) = NULL ;
+    }
+
+    if (info != GrB_SUCCESS)
+    { 
+        // out of memory; Rp has been freed
+        GB_FREE_ALL ;
+        GB_FREE_MEMORY (Rh_handle, Rh_mem) ;
+        return (info) ;
     }
 
     // now Rp and Rh have been transplanted into R, so they must not be freed.

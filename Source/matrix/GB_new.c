@@ -205,32 +205,27 @@ GrB_Info GB_new                 // create matrix, except for indices & values
         A->h = NULL ;
         ok = true ;
     }
-    else if (Ap_option == GB_ph_calloc)
+    else
     {
-        // Sets the vector pointers to zero, which defines all vectors as empty
-        A->magic = GB_MAGIC ;
-        A->p = GB_CALLOC_MEMORY (A->plen+1, psize, &(A->p_mem)) ;
-        ok = (A->p != NULL) ;
-        if (A_is_hyper)
+        // GB_ph_calloc sets the vector pointers to zero, which defines all
+        // vectors as empty.  GB_ph_malloc is faster but can only be used
+        // internally by GraphBLAS since the matrix is allocated but not yet
+        // completely initialized.  The caller must set A->p [0..plen] and then
+        // set A->magic to GB_MAGIC, before returning the matrix to the user
+        // application.  Since nvec is zero, there is never any need to
+        // initialize A->h.  Each array gets its reference counter here.
+        bool use_calloc = (Ap_option == GB_ph_calloc) ;
+        A->magic = use_calloc ? GB_MAGIC : GB_MAGIC2 ;
+        uint64_t Ap_mem = GB_mem (data_arena, 0) ;
+        void *Ap = use_calloc ?
+            GB_CALLOC_MEMORY (A->plen+1, psize, &Ap_mem) :
+            GB_MALLOC_MEMORY (A->plen+1, psize, &Ap_mem) ;
+        ok = (GB_cow_adopt_new (A, GB_COW_PTR_P, &Ap, Ap_mem) == GrB_SUCCESS) ;
+        if (ok && A_is_hyper)
         { 
-            // since nvec is zero, there is never any need to initialize A->h
-            A->h = GB_MALLOC_MEMORY (A->plen, jsize, &(A->h_mem)) ;
-            ok = ok && (A->h != NULL) ;
-        }
-    }
-    else // Ap_option == GB_ph_malloc
-    {
-        // This is faster but can only be used internally by GraphBLAS since
-        // the matrix is allocated but not yet completely initialized.  The
-        // caller must set A->p [0..plen] and then set A->magic to GB_MAGIC,
-        // before returning the matrix to the user application.
-        A->magic = GB_MAGIC2 ;
-        A->p = GB_MALLOC_MEMORY (A->plen+1, psize, &(A->p_mem)) ;
-        ok = (A->p != NULL) ;
-        if (A_is_hyper)
-        { 
-            A->h = GB_MALLOC_MEMORY (A->plen, jsize, &(A->h_mem)) ;
-            ok = ok && (A->h != NULL) ;
+            uint64_t Ah_mem = GB_mem (data_arena, 0) ;
+            void *Ah = GB_MALLOC_MEMORY (A->plen, jsize, &Ah_mem) ;
+            ok = (GB_cow_adopt_new (A, GB_COW_PTR_H, &Ah, Ah_mem) == GrB_SUCCESS);
         }
     }
 

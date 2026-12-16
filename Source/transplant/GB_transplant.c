@@ -206,27 +206,30 @@ GrB_Info GB_transplant          // transplant one matrix into another
     if (allocate_Cb)
     { 
         // allocate new C->b component
-        C->b_mem = mem ;
-        C->b = GB_MALLOC_MEMORY (anz, sizeof (int8_t), &(C->b_mem)) ;
-        ok = ok && (C->b != NULL) ;
+        uint64_t Cb_mem = mem ;
+        void *Cb = GB_MALLOC_MEMORY (anz, sizeof (int8_t), &Cb_mem) ;
+        info = GB_cow_adopt_new (C, GB_COW_PTR_B, &Cb, Cb_mem) ;
+        ok = ok && (info == GrB_SUCCESS) ;
     }
 
     if (allocate_Ci)
     { 
         // allocate new C->i component
         size_t cisize = Ci_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
-        C->i_mem = mem ;
-        C->i = GB_MALLOC_MEMORY (anz, cisize, &(C->i_mem)) ;
-        ok = ok && (C->i != NULL) ;
+        uint64_t Ci_mem = mem ;
+        void *Ci = GB_MALLOC_MEMORY (anz, cisize, &Ci_mem) ;
+        info = GB_cow_adopt_new (C, GB_COW_PTR_I, &Ci, Ci_mem) ;
+        ok = ok && (info == GrB_SUCCESS) ;
     }
 
     if (allocate_Cx)
     { 
         // allocate new C->x component; use calloc if C is bitmap
-        C->x_mem = mem ;
-        C->x = GB_XALLOC_MEMORY (C_is_bitmap, A_iso, anz, C->type->size,
-            &(C->x_mem)) ;
-        ok = ok && (C->x != NULL) ;
+        uint64_t Cx_mem = mem ;
+        void *Cx = GB_XALLOC_MEMORY (C_is_bitmap, A_iso, anz, C->type->size,
+            &Cx_mem) ;
+        info = GB_cow_adopt_new (C, GB_COW_PTR_X, &Cx, Cx_mem) ;
+        ok = ok && (info == GrB_SUCCESS) ;
     }
 
     if (!ok)
@@ -250,28 +253,24 @@ GrB_Info GB_transplant          // transplant one matrix into another
         { 
             // A is shallow so make a deep copy; no typecast needed
             GB_OK (GB_cast_matrix (C, A)) ;
-            A->x = NULL ;
+            GB_cow_drop (A, GB_COW_PTR_X) ;
         }
         else
         { 
-            // OK to move pointers instead
-            C->x = A->x ; C->x_mem = A->x_mem ;
-            A->x = NULL ;
+            // OK to move pointers instead (with the reference counter, if
+            // A->x is shared with another matrix)
+            GB_cow_steal_to (C, GB_COW_PTR_X, A, GB_COW_PTR_X) ;
         }
     }
     else
     {
         // types differ, must typecast from A to C.
         GB_OK (GB_cast_matrix (C, A)) ;
-        if (!A->x_shallow)
-        { 
-            GB_FREE_MEMORY (&(A->x), A->x_mem) ;
-        }
-        A->x = NULL ;
+        GB_cow_drop (A, GB_COW_PTR_X) ;
     }
 
     ASSERT (A->x == NULL) ;     // has been freed or removed
-    A->x_shallow = false ;
+    ASSERT (!A->x_shallow) ;
     C->x_shallow = false ;
 
     //--------------------------------------------------------------------------
@@ -309,11 +308,12 @@ GrB_Info GB_transplant          // transplant one matrix into another
             // A is hypersparse, create new C->p and C->h
             C->plen = GB_IMAX (1, anvec) ;
             C->nvec = anvec ;
-            C->p_mem = mem ;
-            C->h_mem = mem ;
-            C->p = GB_MALLOC_MEMORY (C->plen+1, cpsize, &(C->p_mem)) ;
-            C->h = GB_MALLOC_MEMORY (C->plen  , cjsize, &(C->h_mem)) ;
-            if (C->p == NULL || C->h == NULL)
+            uint64_t Cp_mem = mem, Ch_mem = mem ;
+            void *Cp = GB_MALLOC_MEMORY (C->plen+1, cpsize, &Cp_mem) ;
+            void *Ch = GB_MALLOC_MEMORY (C->plen  , cjsize, &Ch_mem) ;
+            GrB_Info info_p = GB_cow_adopt_new (C, GB_COW_PTR_P, &Cp, Cp_mem) ;
+            GrB_Info info_h = GB_cow_adopt_new (C, GB_COW_PTR_H, &Ch, Ch_mem) ;
+            if (info_p != GrB_SUCCESS || info_h != GrB_SUCCESS)
             { 
                 // out of memory
                 GB_FREE_ALL ;
@@ -340,9 +340,10 @@ GrB_Info GB_transplant          // transplant one matrix into another
             // A is sparse, create new C->p
             C->plen = avdim ;
             C->nvec = avdim ;
-            C->p_mem = mem ;
-            C->p = GB_MALLOC_MEMORY (C->plen+1, cpsize, &(C->p_mem)) ;
-            if (C->p == NULL)
+            uint64_t Cp_mem = mem ;
+            void *Cp = GB_MALLOC_MEMORY (C->plen+1, cpsize, &Cp_mem) ;
+            info = GB_cow_adopt_new (C, GB_COW_PTR_P, &Cp, Cp_mem) ;
+            if (info != GrB_SUCCESS)
             { 
                 // out of memory
                 GB_FREE_ALL ;
@@ -367,24 +368,23 @@ GrB_Info GB_transplant          // transplant one matrix into another
         //----------------------------------------------------------------------
 
         // Quick transplant of A->p and A->h into C.  This works for both
-        // sparse and hypersparse cases.
+        // sparse and hypersparse cases.  The reference counters move too.
+        // C->Y was transplanted from A above.
         ASSERT (C->p == NULL) ;
         ASSERT (C->h == NULL) ;
-        C->p = A->p ; C->p_mem = A->p_mem ;
-        C->h = A->h ; C->h_mem = A->h_mem ;
+        GB_cow_steal_to (C, GB_COW_PTR_P, A, GB_COW_PTR_P) ;
+        GB_cow_steal_to (C, GB_COW_PTR_H, A, GB_COW_PTR_H) ;
         C->plen = A->plen ;
         C->nvec = anvec ;
-
-        A->p = NULL ;
-        A->h = NULL ;
-        A->p_shallow = false ;
-        A->h_shallow = false ;
-        C->p_shallow = false ;
-        C->h_shallow = false ;
     }
 
-    // free any remaining non-shallow A->p and A->h content of A
+    // free any remaining A->p and A->h content of A: each is freed unless it
+    // is shallow or shared with another matrix
     GB_phy_free (A) ;
+    ASSERT (A->p == NULL && A->p_refs == NULL) ;
+    ASSERT (A->h == NULL && A->h_refs == NULL) ;
+    C->p_shallow = false ;
+    C->h_shallow = false ;
 
     C->nvals = anvals ;
     C->magic = GB_MAGIC ;           // C is now initialized
@@ -417,12 +417,7 @@ GrB_Info GB_transplant          // transplant one matrix into another
         GB_Type_code Ai_code = Ai_is_32 ? GB_INT32_code : GB_INT64_code ;
         GB_cast_int (C->i, Ci_code, GB_arena (C->i_mem),
                      A->i, Ai_code, GB_arena (A->i_mem), anz, nthreads) ;
-        /*
-        GB_memcpy (C->i, GB_arena (C->i_mem),
-                   A->i, GB_arena (A->i_mem), anz * isize, nthreads) ;
-        */
-        // A->i = NULL ;
-        // A->i_shallow = false ;
+        GB_cow_drop (A, GB_COW_PTR_I) ;
 
     }
     else
@@ -432,9 +427,7 @@ GrB_Info GB_transplant          // transplant one matrix into another
         // A->i is not shallow, so just transplant the pointer from A to C
         //----------------------------------------------------------------------
 
-        C->i = A->i ; C->i_mem = A->i_mem ;
-        A->i = NULL ;
-        A->i_shallow = false ;
+        GB_cow_steal_to (C, GB_COW_PTR_I, A, GB_COW_PTR_I) ;
     }
 
     C->i_shallow = false ;
@@ -466,8 +459,7 @@ GrB_Info GB_transplant          // transplant one matrix into another
         // copy A->b into C->b
         GB_memcpy (C->b, GB_arena (C->b_mem),
                    A->b, GB_arena (A->b_mem), anz * sizeof (int8_t), nthreads) ;
-        A->b = NULL ;
-        A->b_shallow = false ;
+        GB_cow_drop (A, GB_COW_PTR_B) ;
 
     }
     else
@@ -477,9 +469,7 @@ GrB_Info GB_transplant          // transplant one matrix into another
         // A->b is not shallow, so just transplant the pointer from A to C
         //----------------------------------------------------------------------
 
-        C->b = A->b ; C->b_mem = A->b_mem ;
-        A->b = NULL ;
-        A->b_shallow = false ;
+        GB_cow_steal_to (C, GB_COW_PTR_B, A, GB_COW_PTR_B) ;
     }
 
     C->b_shallow = false ;

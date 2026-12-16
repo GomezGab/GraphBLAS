@@ -124,21 +124,22 @@ GrB_Info GB_transpose_builder       // T=A', T=(ctype)A' or T=op(A')
         Cp_is_32, Cj_is_32, Ci_is_32, header_arena, data_arena) ;
     ASSERT (info == GrB_SUCCESS) ;
 
-    // if in_place, the prior A->p and A->h can now be freed
+    // if in_place, the prior A->p, A->h, and A->Y can now be freed (unless
+    // shallow, or shared with another matrix)
     if (in_place)
     { 
-        if (!A->p_shallow) GB_FREE_MEMORY (&A->p, A->p_mem) ;
-        if (!A->h_shallow) GB_FREE_MEMORY (&A->h, A->h_mem) ;
+        GB_cow_drop (A, GB_COW_PTR_P | GB_COW_PTR_H | GB_COW_PTR_Y) ;
     }
 
     GB_void *S_input = NULL ;
     int S_input_arena = -1 ;
 
     // for the GB_builder method, if the transpose is done in-place and
-    // A->i is not shallow, A->i can be used and then freed.
-    // Otherwise, A->i is not modified at all.
+    // A->i is not shallow, and not shared with another matrix, A->i can be
+    // used and then freed.  Otherwise, A->i is not modified at all.
     bool ok = true ;
-    bool recycle_Ai = (in_place && !A->i_shallow) ;
+    bool recycle_Ai = (in_place && !A->i_shallow &&
+        !GB_cow_is_shared (A, GB_COW_PTR_I)) ;
     if (!recycle_Ai)
     { 
         // allocate jwork of size anz
@@ -168,11 +169,13 @@ GrB_Info GB_transpose_builder       // T=A', T=(ctype)A' or T=op(A')
     if (recycle_Ai)
     { 
         // A->i is used as workspace for the "column" indices of C.
-        // jwork is A->i, and is freed by GB_builder.
-        jwork = A->i ;
-        jwork_mem = A->i_mem ;
-        jwork_arena = GB_arena (A->i_mem) ; ;
-        A->i = NULL ;
+        // jwork is A->i, and is freed by GB_builder.  A->i is held by A
+        // alone, so this cannot fail.
+        bool readonly ;
+        info = GB_cow_unload (A, GB_COW_PTR_I, (void **) &jwork, &jwork_mem,
+            &readonly) ;
+        ASSERT (info == GrB_SUCCESS && !readonly) ;
+        jwork_arena = GB_arena (jwork_mem) ;
         ASSERT (in_place) ;
     }
     else

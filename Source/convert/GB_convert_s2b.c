@@ -13,6 +13,7 @@
 // via the JIT kernel.
 
 #include "apply/GB_apply.h"
+#include "pending/GB_Pending.h"
 #include "jitifyer/GB_stringify.h"
 
 #define GB_FREE_WORKSPACE                   \
@@ -275,20 +276,35 @@ GrB_Info GB_convert_s2b         // convert sparse/hypersparse to bitmap
     // free prior content of A and transplant the new content
     //--------------------------------------------------------------------------
 
-    if (in_place)
+    // A adopts the new A->b first, and the new A->x if not in-place, each
+    // with its reference counter, so that A is unchanged if out of memory.
+    // If in-place, A->x stays where it is (with its reference counter if it
+    // has one).  Then everything else in A is freed.
+    ASSERT (A->b == NULL) ;
+    info = GB_cow_adopt_new (A, GB_COW_PTR_B, (void **) &Cb, Cb_mem) ;
+    if (info == GrB_SUCCESS && !in_place)
     { 
-        // if in-place, remove A->x from A so it is not freed
-        A->x = NULL ;
-        A->x_shallow = false ;
+        info = GB_cow_adopt_new (A, GB_COW_PTR_X, (void **) &Cx_new, Cx_mem);
+        if (info != GrB_SUCCESS)
+        { 
+            // A->b was absent, since A is sparse or hypersparse
+            GB_cow_drop (A, GB_COW_PTR_B) ;
+        }
     }
+    if (info != GrB_SUCCESS)
+    { 
+        // out of memory: A is unchanged
+        GB_FREE_ALL ;
+        return (info) ;
+    }
+    ASSERT (A->x == Ax_keep && A->x_shallow == Ax_shallow) ;
 
-    GB_phybix_free (A) ;
+    GB_cow_drop (A, GB_COW_PTR_P | GB_COW_PTR_H | GB_COW_PTR_Y |
+        GB_COW_PTR_I) ;
+    GB_Pending_free (&(A->Pending)) ;
+    A->nzombies = 0 ;
+    A->jumbled = false ;
     A->iso = A_iso ;
-
-    A->b = Cb ; A->b_mem = Cb_mem ; A->b_shallow = false ;
-    Cb = NULL ;
-
-    A->x = Ax_keep ; A->x_mem = Cx_mem ; A->x_shallow = Ax_shallow ;
 
     A->nvals = anz - nzombies ;
     ASSERT (A->nzombies == 0) ;

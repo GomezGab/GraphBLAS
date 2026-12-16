@@ -76,6 +76,12 @@ GrB_Info GB_ix_realloc      // reallocate space in a matrix
     // reallocate A->i (does not change A->i_is_32)
     //--------------------------------------------------------------------------
 
+    // A->i and A->x must be held by A alone before they can be reallocated.
+    // If they are shared, they are copied first; A is unchanged if that
+    // fails.
+    GB_OK (GB_cow_own (A, GB_COW_PTR_I | GB_COW_PTR_X,
+        GB_Context_nthreads_max ( ))) ;
+
     uint64_t nzmax_new1 = GB_IMAX (nzmax_new, 1) ;
     bool ok1 = true, ok2 = true ;
     size_t isize = A->i_is_32 ? sizeof (int32_t) : sizeof (int64_t) ;

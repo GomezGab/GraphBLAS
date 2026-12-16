@@ -54,6 +54,11 @@ GrB_Scalar GB_Scalar_wrap   // create a new GrB_Scalar with one entry
     s->i = NULL ; s->i_mem = 0 ; s->i_shallow = false ;
     s->x = Sx   ; s->x_mem = GB_mem (0, type->size) ; // no arena for static Sx
     s->x_shallow = true ;
+    s->p_refs = NULL ;
+    s->h_refs = NULL ;
+    s->b_refs = NULL ;
+    s->i_refs = NULL ;
+    s->x_refs = NULL ;
 
     s->Y = NULL ;
     s->Y_shallow = false ;

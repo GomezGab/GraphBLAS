@@ -55,22 +55,24 @@ GB_CALLBACK_BIX_ALLOC_PROTO (GB_bix_alloc)
     GB_bix_free (A) ;
     A->iso = A_iso ;
 
+    // Each array gets its reference counter as it is allocated.
     bool ok = true ;
     if (sparsity == GxB_BITMAP)
     {
-        A->b_mem = mem ;
+        uint64_t Ab_mem = mem ;
+        void *Ab ;
         if (bitmap_calloc)
         { 
             // content is fully defined
-            A->b = GB_CALLOC_MEMORY (nzmax, sizeof (int8_t), &(A->b_mem)) ;
+            Ab = GB_CALLOC_MEMORY (nzmax, sizeof (int8_t), &Ab_mem) ;
             A->magic = GB_MAGIC ;
         }
         else
         { 
             // bitmap is not defined and will be computed by the caller
-            A->b = GB_MALLOC_MEMORY (nzmax, sizeof (int8_t), &(A->b_mem)) ;
+            Ab = GB_MALLOC_MEMORY (nzmax, sizeof (int8_t), &Ab_mem) ;
         }
-        ok = (A->b != NULL) ;
+        ok = (GB_cow_adopt_new (A, GB_COW_PTR_B, &Ab, Ab_mem) == GrB_SUCCESS) ;
     }
     else if (sparsity != GxB_FULL)
     {
@@ -81,19 +83,19 @@ GB_CALLBACK_BIX_ALLOC_PROTO (GB_bix_alloc)
             // matrix is too large for its requested integer settings
             return (GrB_INVALID_VALUE) ;
         }
-        A->i_mem = mem ;
         size_t isize = A->i_is_32 ? sizeof (int32_t) : sizeof (int64_t) ;
-        A->i = GB_MALLOC_MEMORY (nzmax, isize, &(A->i_mem)) ;
-        ok = (A->i != NULL) ;
+        uint64_t Ai_mem = mem ;
+        void *Ai = GB_MALLOC_MEMORY (nzmax, isize, &Ai_mem) ;
+        ok = (GB_cow_adopt_new (A, GB_COW_PTR_I, &Ai, Ai_mem) == GrB_SUCCESS) ;
     }
 
-    if (numeric)
+    if (ok && numeric)
     { 
         // calloc the space if A is bitmap
-        A->x_mem = mem ;
-        A->x = GB_XALLOC_MEMORY (sparsity == GxB_BITMAP, A_iso, nzmax,
-            A->type->size, &(A->x_mem)) ;
-        ok = ok && (A->x != NULL) ;
+        uint64_t Ax_mem = mem ;
+        void *Ax = GB_XALLOC_MEMORY (sparsity == GxB_BITMAP, A_iso, nzmax,
+            A->type->size, &Ax_mem) ;
+        ok = (GB_cow_adopt_new (A, GB_COW_PTR_X, &Ax, Ax_mem) == GrB_SUCCESS) ;
     }
 
     if (!ok)

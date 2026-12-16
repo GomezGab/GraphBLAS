@@ -140,16 +140,22 @@ GrB_Info GB_subref_phase3   // C=A(I,J)
     }
 
     // add Cp as the vector pointers for C, from GB_subref_phase2
-    C->p = (*Cp_handle) ; C->p_mem = Cp_mem ;
-    (*Cp_handle) = NULL ;
+    info = GB_cow_adopt_new (C, GB_COW_PTR_P, Cp_handle, Cp_mem) ;
 
     // add Ch as the hypersparse list for C, from GB_subref_phase0
-    if (C_is_hyper)
+    if (C_is_hyper && info == GrB_SUCCESS)
     { 
         // transplant Ch into C
-        C->h = Ch ; C->h_mem = Ch_mem ;
-        (*Ch_handle) = NULL ;
+        info = GB_cow_adopt_new (C, GB_COW_PTR_H, Ch_handle, Ch_mem) ;
         C->nvec = Cnvec ;
+    }
+
+    if (info != GrB_SUCCESS)
+    { 
+        // out of memory; Cp has been freed
+        GB_phybix_free (C) ;
+        GB_FREE_MEMORY (Ch_handle, Ch_mem) ;
+        return (info) ;
     }
 
     // now Cp and Ch have been transplanted into C, so they must not be freed.

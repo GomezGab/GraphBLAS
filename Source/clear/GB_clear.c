@@ -116,10 +116,10 @@ GrB_Info GB_clear           // clear a matrix, type and dimensions unchanged
         int64_t plen = A->vdim ;
         A->nvec = plen ;
         A->plen = plen ;
-        A->p_mem = mem ;
-        A->p = GB_MALLOC_MEMORY (plen+1, apsize, &(A->p_mem)) ;
+        uint64_t Ap_mem = mem ;
+        void *Ap = GB_MALLOC_MEMORY (plen+1, apsize, &Ap_mem) ;
         ASSERT (A->h == NULL) ;
-        if (A->p == NULL)
+        if (GB_cow_adopt_new (A, GB_COW_PTR_P, &Ap, Ap_mem) != GrB_SUCCESS)
         { 
             // out of memory
             GB_phybix_free (A) ;
@@ -139,11 +139,12 @@ GrB_Info GB_clear           // clear a matrix, type and dimensions unchanged
         int64_t plen = GB_IMIN (1, A->vdim) ;
         A->nvec = 0 ;
         A->plen = plen ;
-        A->p_mem = mem ;
-        A->h_mem = mem ;
-        A->p = GB_CALLOC_MEMORY (plen+1, apsize, &(A->p_mem)) ;
-        A->h = GB_CALLOC_MEMORY (plen  , ajsize, &(A->h_mem)) ;
-        if (A->p == NULL || A->h == NULL)
+        uint64_t Ap_mem = mem, Ah_mem = mem ;
+        void *Ap = GB_CALLOC_MEMORY (plen+1, apsize, &Ap_mem) ;
+        void *Ah = GB_CALLOC_MEMORY (plen  , ajsize, &Ah_mem) ;
+        GrB_Info info_p = GB_cow_adopt_new (A, GB_COW_PTR_P, &Ap, Ap_mem) ;
+        GrB_Info info_h = GB_cow_adopt_new (A, GB_COW_PTR_H, &Ah, Ah_mem) ;
+        if (info_p != GrB_SUCCESS || info_h != GrB_SUCCESS)
         { 
             // out of memory
             GB_phybix_free (A) ;

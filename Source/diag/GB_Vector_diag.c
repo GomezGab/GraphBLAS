@@ -151,16 +151,12 @@ GrB_Info GB_Vector_diag     // extract a diagonal from a matrix, as a vector
     if (k >= 0)
     { 
         // transplant T->i into V->i
-        V->i = T->i ;
-        V->i_mem = T->i_mem ;
-        T->i_shallow = true ;
+        GB_cow_steal_to ((GrB_Matrix) V, GB_COW_PTR_I, T, GB_COW_PTR_I) ;
     }
     else
     { 
         // transplant T->h into V->i
-        V->i = T->h ;
-        V->i_mem = T->h_mem ;
-        T->h_shallow = true ;
+        GB_cow_steal_to ((GrB_Matrix) V, GB_COW_PTR_I, T, GB_COW_PTR_H) ;
     }
 
     //--------------------------------------------------------------------------
@@ -172,23 +168,15 @@ GrB_Info GB_Vector_diag     // extract a diagonal from a matrix, as a vector
     if (vcode == acode)
     { 
         // transplant T->x into V->x
-        V->x = T->x ;
-        V->x_mem = T->x_mem ;
-        T->x = NULL ;
+        GB_cow_steal_to ((GrB_Matrix) V, GB_COW_PTR_X, T, GB_COW_PTR_X) ;
     }
     else
     {
         // V->x = (vtype) T->x
         // V is sparse so malloc is OK
-        V->x_mem = mem ;
-        V->x = GB_XALLOC_MEMORY (false, V->iso, vnz, vtype->size,
-            &(V->x_mem)) ;
-        if (V->x == NULL)
-        { 
-            // out of memory
-            GB_FREE_ALL ;
-            return (GrB_OUT_OF_MEMORY) ;
-        }
+        uint64_t Vx_mem = mem ;
+        void *Vx = GB_XALLOC_MEMORY (false, V->iso, vnz, vtype->size, &Vx_mem);
+        GB_OK (GB_cow_adopt_new ((GrB_Matrix) V, GB_COW_PTR_X, &Vx, Vx_mem)) ;
         GB_OK (GB_cast_matrix (V, T)) ;
     }
 

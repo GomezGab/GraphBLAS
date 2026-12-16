@@ -47,14 +47,23 @@ GrB_Info GB_hyper_realloc
         size_t psize = (A->p_is_32) ? sizeof (uint32_t) : sizeof (uint64_t) ;
         size_t jsize = (A->j_is_32) ? sizeof (uint32_t) : sizeof (uint64_t) ;
 
-        // change the size of A->h and A->p
+        // A->p and A->h must be held by A alone before they can be
+        // reallocated.  If they are shared, they are copied first.
         bool ok1 = true, ok2 = true ;
-        GB_REALLOC_MEMORY (A->p, plen_new+1, psize, &(A->p_mem), &ok1) ;
-        GB_REALLOC_MEMORY (A->h, plen_new  , jsize, &(A->h_mem), &ok2) ;
-        bool ok = ok1 && ok2 ;
+        bool ok = (GB_cow_own (A, GB_COW_PTR_P | GB_COW_PTR_H, 1) ==
+            GrB_SUCCESS) ;
 
-        // always succeeds if the space shrinks
-        ASSERT (GB_IMPLIES (plen_new <= plen_old, ok)) ;
+        // change the size of A->h and A->p
+        if (ok)
+        { 
+            GB_REALLOC_MEMORY (A->p, plen_new+1, psize, &(A->p_mem), &ok1) ;
+            GB_REALLOC_MEMORY (A->h, plen_new  , jsize, &(A->h_mem), &ok2) ;
+            ok = ok1 && ok2 ;
+        }
+
+        // the realloc always succeeds if the space shrinks (the copy made by
+        // GB_cow_own can still fail)
+        ASSERT (GB_IMPLIES (plen_new <= plen_old, ok1 && ok2)) ;
 
         if (!ok)
         { 

@@ -67,40 +67,18 @@ GrB_Info GB_set_arenas          // modify all arenas of a matrix
     // set the arena of A->[phbix] to the new data arena
     //--------------------------------------------------------------------------
 
-    if (!A->p_shallow)
-    { 
-        n = (anvec+1) * psize ;
-        GB_OK (GB_set_arena (&(A->p), &(A->p_mem), new_data_arena, n, n,
-            nthreads)) ;
-    }
-
-    if (!A->h_shallow)
-    { 
-        n = anvec * jsize ;
-        GB_OK (GB_set_arena (&(A->h), &(A->h_mem), new_data_arena, n, n,
-            nthreads)) ;
-    }
-
-    if (!A->b_shallow)
-    { 
-        n = anz * sizeof (int8_t) ;
-        GB_OK (GB_set_arena ((void **) &(A->b), &(A->b_mem), new_data_arena,
-            n, n, nthreads)) ;
-    }
-
-    if (!A->i_shallow)
-    { 
-        n = anz * isize ;
-        GB_OK (GB_set_arena (&(A->i), &(A->i_mem), new_data_arena, n, n,
-            nthreads)) ;
-    }
-
-    if (!A->x_shallow)
-    { 
-        n = (A->iso ? 1:anz) * (A->type->size) ;
-        GB_OK (GB_set_arena (&(A->x), &(A->x_mem), new_data_arena, n, n,
-            nthreads)) ;
-    }
+    // A shallow array is not moved.  A shared array is copied into the new
+    // arena, and the other matrices that hold it keep the old block.
+    uint64_t n_p = (anvec+1) * psize ;
+    uint64_t n_h = anvec * jsize ;
+    uint64_t n_b = anz * sizeof (int8_t) ;
+    uint64_t n_i = anz * isize ;
+    uint64_t n_x = (A->iso ? 1:anz) * (A->type->size) ;
+    GB_OK (GB_cow_set_arena (A, GB_COW_PTR_P, new_data_arena, n_p, nthreads)) ;
+    GB_OK (GB_cow_set_arena (A, GB_COW_PTR_H, new_data_arena, n_h, nthreads)) ;
+    GB_OK (GB_cow_set_arena (A, GB_COW_PTR_B, new_data_arena, n_b, nthreads)) ;
+    GB_OK (GB_cow_set_arena (A, GB_COW_PTR_I, new_data_arena, n_i, nthreads)) ;
+    GB_OK (GB_cow_set_arena (A, GB_COW_PTR_X, new_data_arena, n_x, nthreads)) ;
 
     //--------------------------------------------------------------------------
     // set the arenas of the hyperhash to the new data arena

@@ -450,9 +450,11 @@ GrB_Matrix GB_mx_mxArray_to_Matrix     // returns GraphBLAS version of A
         if (!deep_copy)
         {
             // allocate new space for the GraphBLAS values
-            A->x = (GB_void *) GB_malloc_memory (anz * atype_out->size,
-                sizeof (GB_void), &(A->x_mem)) ;
-            if (A->x == NULL)
+            uint64_t Ax_mem = A->x_mem ;
+            void *Ax = GB_malloc_memory (anz * atype_out->size,
+                sizeof (GB_void), &Ax_mem) ;
+            // A owns this block, so it needs a reference counter
+            if (GB_cow_adopt_new (A, GB_COW_PTR_X, &Ax, Ax_mem) != GrB_SUCCESS)
             {
                 FREE_ALL ;
                 mexWarnMsgIdAndTxt ("GB:warn", "out of memory") ;

@@ -154,6 +154,10 @@ mxArray *GB_mx_object_to_mxArray    // returns the MATLAB mxArray
 
     // convert to all-64-bit
     GB_convert_int (C, false, false, false, false) ; // OK: for MATLAB mxArray
+
+    // the arrays of C are linked into the MATLAB/Octave matrix below, so C
+    // must hold each of them alone, with no reference counter
+    GB_mx_unshare (C) ;
     ASSERT_MATRIX_OK (C, "C converted to all-64", GB0) ;
     ASSERT (!C->p_is_32) ;
     ASSERT (!C->j_is_32) ;

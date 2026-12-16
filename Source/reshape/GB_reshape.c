@@ -274,14 +274,25 @@ GrB_Info GB_reshape         // reshape a GrB_Matrix into another GrB_Matrix
             if (T->i_is_32 == I_work_is_32)
             { 
                 // remove T->i from T; it becomes I_work and the future C->i.
-                // This can only be done if T->i has the right integer size
-                I_work = T->i ; I_work_mem = T->i_mem ;
-                T->i = NULL   ; T->i_mem = 0 ;
+                // This can only be done if T->i has the right integer size.
+                // If T->i is shared with another matrix, I_work is a copy.
+                bool readonly ;
+                GB_OK (GB_cow_unload (T, GB_COW_PTR_I, (void **) &I_work,
+                    &I_work_mem, &readonly)) ;
+                ASSERT (!readonly) ;
+                // T no longer holds the block that Ti points to: if it was
+                // shared, its other holder may free or modify it.  Read the
+                // old indices from I_work instead, which has the same content.
+                Ti = I_work ;
+                GB_IPTR (Ti, I_work_is_32) ;
             }
 
-            // remove T->x from T; it becomes S_work, which becomes C->x
-            S_work = T->x ; S_work_mem = T->x_mem ;
-            T->x = NULL   ; T->x_mem = 0 ;
+            // remove T->x from T; it becomes S_work, which becomes C->x.  If
+            // T->x is shared with another matrix, S_work is a copy.
+            bool readonly ;
+            GB_OK (GB_cow_unload (T, GB_COW_PTR_X, (void **) &S_work,
+                &S_work_mem, &readonly)) ;
+            ASSERT (!readonly) ;
 
             // move T into C
             C = T ;

@@ -29,6 +29,37 @@
 #define MXARENA 1
 #define GB_ARENA_TEST MXARENA
 
+// GB_mx_unshare: the arrays of a GraphBLAS matrix are about to be handed to
+// MATLAB/Octave as plain blocks that it frees, so C must hold each of them
+// alone (see Source/cow).  Each array is unloaded, which copies it if it is
+// shared with another matrix, and loaded back.  The caller then sets C->x to
+// NULL once MATLAB has the block; the counter stays in C as a spare, and is
+// freed with C.  A read-only array is loaded back as read-only.
+static inline void GB_mx_unshare (GrB_Matrix C)
+{
+    int a [5] = { GB_COW_PTR_P, GB_COW_PTR_H, GB_COW_PTR_B, GB_COW_PTR_I,
+        GB_COW_PTR_X } ;
+    for (int k = 0 ; k < 5 ; k++)
+    {
+        void *block = NULL ;
+        uint64_t block_mem = 0 ;
+        bool readonly = false ;
+        if (GB_cow_unload (C, a [k], &block, &block_mem, &readonly)
+            != GrB_SUCCESS)
+        {
+            mexErrMsgTxt ("GB_mx_unshare: out of memory") ;
+        }
+        if (readonly)
+        {
+            GB_cow_adopt_readonly (C, a [k], block, block_mem) ;
+        }
+        else
+        {
+            GB_cow_adopt (C, a [k], &block, block_mem) ;
+        }
+    }
+}
+
 #define SIMPLE_RAND_MAX 32767
 uint64_t simple_rand (void) ;
 void simple_rand_seed (uint64_t seed) ;

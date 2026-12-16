@@ -22,9 +22,39 @@
 
 #define GB_FREE_ALL                         \
 {                                           \
-    GB_FREE_MEMORY (&Ap_new, Ap_new_mem) ;  \
-    GB_FREE_MEMORY (&Ah_new, Ah_new_mem) ;  \
+    GB_Matrix_free (&T) ;                   \
 }
+
+//------------------------------------------------------------------------------
+// GB_export_array: hand one array of A to the user application
+//------------------------------------------------------------------------------
+
+// A must hold the array alone (see GB_cow_own in GB_export), so this cannot
+// fail and does not copy anything.
+
+static void GB_export_array
+(
+    GrB_Matrix A,
+    int which,
+    void **X,
+    uint64_t *X_memsize
+)
+{ 
+    uint64_t X_mem ;
+    bool readonly ;
+    #ifdef GB_DEBUG
+    GrB_Info info =
+    #endif
+    GB_cow_unload (A, which, X, &X_mem, &readonly) ;
+    ASSERT (info == GrB_SUCCESS && !readonly) ;
+    GBMDUMP ("export from memtable: %p\n", *X) ;
+    GB_Global_memtable_remove (*X) ;
+    (*X_memsize) = GB_memsize (X_mem) ;
+}
+
+//------------------------------------------------------------------------------
+// GB_export
+//------------------------------------------------------------------------------
 
 GrB_Info GB_export      // export/unpack a matrix in any format
 (
@@ -75,8 +105,7 @@ GrB_Info GB_export      // export/unpack a matrix in any format
     int data_arena = GB_Context_data_arena ( ) ;
     uint64_t mem = GB_mem (data_arena, 0) ;
 
-    int64_t *Ap_new = NULL ; uint64_t Ap_new_mem = mem ;
-    int64_t *Ah_new = NULL ; uint64_t Ah_new_mem = mem ;
+    GrB_Matrix T = NULL ;   // holds the A->p and A->h of an unpacked A
     ASSERT (A != NULL) ;
     GB_RETURN_IF_NULL (*A) ;
 
@@ -142,29 +171,24 @@ GrB_Info GB_export      // export/unpack a matrix in any format
     }
 
     //--------------------------------------------------------------------------
-    // allocate new space for Ap and Ah if unpacking
+    // allocate the new A->p and A->h if unpacking
     //--------------------------------------------------------------------------
 
+    // The unpacked A is empty: hypersparse with plen 1 and no vectors if
+    // avdim > 1, and sparse otherwise.  Its new A->p and A->h are allocated
+    // now, in the empty matrix T, each with its reference counter, so that
+    // nothing can fail once an array has been handed to the user.
+
     int64_t avdim = (*A)->vdim ;
-    int64_t plen_new, nvec_new ;
     if (unpacking)
-    {
-        plen_new = (avdim == 0) ? 0 : 1 ;
-        nvec_new = (avdim == 1) ? 1 : 0 ;
-        Ap_new = GB_CALLOC_MEMORY (plen_new+1, sizeof (int64_t),
-            &(Ap_new_mem)) ;
-        if (avdim > 1)
-        { 
-            // A is sparse if avdim <= 1, hypersparse if avdim > 1
-            Ah_new = GB_CALLOC_MEMORY (1, sizeof (int64_t),
-                &(Ah_new_mem)) ;
-        }
-        if (Ap_new == NULL || (avdim > 1 && Ah_new == NULL))
-        { 
-            // out of memory
-            GB_FREE_ALL ;
-            return (GrB_OUT_OF_MEMORY) ;
-        }
+    { 
+        GB_OK (GB_new (&T, // new header
+            (*A)->type, (*A)->vlen, avdim, GB_ph_calloc, (*A)->is_csc,
+            (avdim > 1) ? GxB_HYPERSPARSE : GxB_SPARSE,
+            GB_Global_hyper_switch_get ( ), 1, false, false, false,
+            data_arena, data_arena)) ;
+        ASSERT (T->plen == ((avdim == 0) ? 0 : 1)) ;
+        ASSERT (T->nvec == ((avdim == 1) ? 1 : 0)) ;
     }
 
     //--------------------------------------------------------------------------
@@ -195,15 +219,18 @@ GrB_Info GB_export      // export/unpack a matrix in any format
     // export the matrix
     //--------------------------------------------------------------------------
 
+    // The user application gets plain blocks that it can free, so A must
+    // hold every array it exports alone.  An array shared with another
+    // matrix is copied here, before anything is exported, so A is unchanged
+    // if a copy cannot be made.
+    GB_OK (GB_cow_own (*A, GB_COW_PTR_PHBIX, GB_Context_nthreads_max ( ))) ;
+
     (*type) = (*A)->type ;
     (*vlen) = (*A)->vlen ;
     (*vdim) = avdim ;
 
     // export A->x
-    GBMDUMP ("export A->x from memtable: %p\n", (*A)->x) ;
-    GB_Global_memtable_remove ((*A)->x) ;
-    (*Ax) = (*A)->x ; (*A)->x = NULL ;
-    (*Ax_memsize) = GB_memsize ((*A)->x_mem) ;
+    GB_export_array (*A, GB_COW_PTR_X, Ax, Ax_memsize) ;
 
     switch (s)
     {
@@ -211,10 +238,7 @@ GrB_Info GB_export      // export/unpack a matrix in any format
             (*nvec) = (*A)->nvec ;
 
             // export A->h
-            GBMDUMP ("export A->h from memtable: %p\n", (*A)->h) ;
-            GB_Global_memtable_remove ((*A)->h) ;
-            (*Ah) = (uint64_t *) ((*A)->h) ; (*A)->h = NULL ;
-            (*Ah_memsize) = GB_memsize ((*A)->h_mem) ;
+            GB_export_array (*A, GB_COW_PTR_H, (void **) Ah, Ah_memsize) ;
             // fall through to the sparse case
 
         case GxB_SPARSE : 
@@ -231,27 +255,18 @@ GrB_Info GB_export      // export/unpack a matrix in any format
             }
             else
             { 
-                GBMDUMP ("export A->p from memtable: %p\n", (*A)->p) ;
-                GB_Global_memtable_remove ((*A)->p) ;
-                (*Ap) = (uint64_t *) ((*A)->p) ; (*A)->p = NULL ;
-                (*Ap_memsize) = GB_memsize ((*A)->p_mem) ;
+                GB_export_array (*A, GB_COW_PTR_P, (void **) Ap, Ap_memsize) ;
             }
 
             // export A->i
-            GBMDUMP ("export A->i from memtable: %p\n", (*A)->i) ;
-            GB_Global_memtable_remove ((*A)->i) ;
-            (*Ai) = (uint64_t *) ((*A)->i) ; (*A)->i = NULL ;
-            (*Ai_memsize) = GB_memsize ((*A)->i_mem) ;
+            GB_export_array (*A, GB_COW_PTR_I, (void **) Ai, Ai_memsize) ;
             break ;
 
         case GxB_BITMAP : 
             (*nvals) = (*A)->nvals ;
 
             // export A->b
-            GBMDUMP ("export A->b from memtable: %p\n", (*A)->b) ;
-            GB_Global_memtable_remove ((*A)->b) ;
-            (*Ab) = (*A)->b ; (*A)->b = NULL ;
-            (*Ab_memsize) = GB_memsize ((*A)->b_mem) ;
+            GB_export_array (*A, GB_COW_PTR_B, (void **) Ab, Ab_memsize) ;
 
         case GxB_FULL : 
 
@@ -278,14 +293,14 @@ GrB_Info GB_export      // export/unpack a matrix in any format
         // unpack: clear the matrix, leaving it hypersparse (or sparse if
         // it is a vector (vdim of 1) or has vdim of zero)
         GB_phybix_free (*A) ;
-        (*A)->plen = plen_new ;
-        (*A)->nvec = nvec_new ;
-        (*A)->p = Ap_new ; (*A)->p_mem = Ap_new_mem ;
-        (*A)->h = Ah_new ; (*A)->h_mem = Ah_new_mem ;
+        GB_cow_steal (*A, T, GB_COW_PTR_P | GB_COW_PTR_H) ;
+        (*A)->plen = T->plen ;
+        (*A)->nvec = T->nvec ;
         (*A)->magic = GB_MAGIC ;
         (*A)->p_is_32 = false ;
         (*A)->j_is_32 = false ;
         (*A)->i_is_32 = false ;
+        GB_Matrix_free (&T) ;
         ASSERT_MATRIX_OK (*A, "A unpacked", GB0) ;
     }
     else

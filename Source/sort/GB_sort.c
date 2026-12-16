@@ -787,14 +787,9 @@ GrB_Info GB_sort
     {
         // allocate P->i and use it to construct the new indices
         size_t pisize = P->i_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
-        P->i_mem = mem ;
-        P->i = GB_MALLOC_MEMORY (cnz, pisize, &(P->i_mem)) ;
-        if (P->i == NULL)
-        { 
-            // out of memory
-            GB_FREE_ALL ;
-            return (GrB_OUT_OF_MEMORY) ;
-        }
+        uint64_t Pi_mem = mem ;
+        void *Pi = GB_MALLOC_MEMORY (cnz, pisize, &Pi_mem) ;
+        GB_OK (GB_cow_adopt_new (P, GB_COW_PTR_I, &Pi, Pi_mem)) ;
         Ti = P->i ;
         Ti_is_32 = P->i_is_32 ;
     }
@@ -861,9 +856,9 @@ GrB_Info GB_sort
             // C is a temporary matrix T, and its contents are not needed.  The
             // indices of C become the values of P, Cp becomes Pp, and Ch (if
             // present) becomes Ph.
-            P->x = C->i ; C->i = NULL ; P->x_mem = C->i_mem ;
-            P->p = C->p ; C->p = NULL ; P->p_mem = C->p_mem ;
-            P->h = C->h ; C->h = NULL ; P->h_mem = C->h_mem ;
+            GB_cow_steal_to (P, GB_COW_PTR_X, C, GB_COW_PTR_I) ;
+            GB_cow_steal_to (P, GB_COW_PTR_P, C, GB_COW_PTR_P) ;
+            GB_cow_steal_to (P, GB_COW_PTR_H, C, GB_COW_PTR_H) ;
             P->plen = C->plen ;
         }
         else
@@ -873,21 +868,17 @@ GrB_Info GB_sort
             // copied to Pp, and Ch (if present) is copied to Ph.
             int64_t pplen = GB_IMAX (1, cnvec) ;
             P->plen = pplen ;
-            P->x_mem = mem ;
-            P->p_mem = mem ;
-            P->h_mem = mem ;
-            P->x = GB_MALLOC_MEMORY (cnz, pxsize, &(P->x_mem)) ;
-            P->p = GB_MALLOC_MEMORY (pplen+1, ppsize, &(P->p_mem)) ;
-            P->h = NULL ;
+            uint64_t Px_mem = mem ;
+            void *Px = GB_MALLOC_MEMORY (cnz, pxsize, &Px_mem) ;
+            GB_OK (GB_cow_adopt_new (P, GB_COW_PTR_X, &Px, Px_mem)) ;
+            uint64_t Pp_mem = mem ;
+            void *Pp = GB_MALLOC_MEMORY (pplen+1, ppsize, &Pp_mem) ;
+            GB_OK (GB_cow_adopt_new (P, GB_COW_PTR_P, &Pp, Pp_mem)) ;
             if (C_is_hyper)
             { 
-                P->h = GB_MALLOC_MEMORY (pplen, pjsize, &(P->h_mem)) ;
-            }
-            if (P->x == NULL || P->p == NULL || (C_is_hyper && P->h == NULL))
-            { 
-                // out of memory
-                GB_FREE_ALL ;
-                return (GrB_OUT_OF_MEMORY) ;
+                uint64_t Ph_mem = mem ;
+                void *Ph = GB_MALLOC_MEMORY (pplen, pjsize, &Ph_mem) ;
+                GB_OK (GB_cow_adopt_new (P, GB_COW_PTR_H, &Ph, Ph_mem)) ;
             }
 
             // copy from C to P

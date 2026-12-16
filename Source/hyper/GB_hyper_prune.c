@@ -157,14 +157,28 @@ GrB_Info GB_hyper_prune
     //--------------------------------------------------------------------------
 
     GB_FREE_MEMORY (&W, W_mem) ;
-    GB_phy_free (A) ;
 
     //--------------------------------------------------------------------------
-    // transplant the new hyperlist into A
+    // transplant the new hyperlist into A, and free A->Y
     //--------------------------------------------------------------------------
 
-    A->p = Ap_new ; A->p_mem = Ap_new_mem ;
-    A->h = Ah_new ; A->h_mem = Ah_new_mem ;
+    // The new arrays replace the old ones in A, reusing their counters if A
+    // held them alone, so this fails only if they were shared or read-only.
+    GrB_Info info = GB_cow_adopt_new (A, GB_COW_PTR_P, &Ap_new, Ap_new_mem) ;
+    if (info != GrB_SUCCESS)
+    { 
+        // out of memory: A is unchanged
+        GB_FREE_MEMORY (&Ah_new, Ah_new_mem) ;
+        return (info) ;
+    }
+    info = GB_cow_adopt_new (A, GB_COW_PTR_H, &Ah_new, Ah_new_mem) ;
+    if (info != GrB_SUCCESS)
+    { 
+        // out of memory: A->p is new but A->h is not, so free all of A
+        GB_phybix_free (A) ;
+        return (info) ;
+    }
+    GB_cow_drop (A, GB_COW_PTR_Y) ;
     A->nvec = nvec_new ;
     A->plen = plen_new ;
     ASSERT (nvec_new == nvec_save) ;
