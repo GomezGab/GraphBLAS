@@ -158,8 +158,17 @@ GrB_Info GB_Matrix_diag     // build a diagonal matrix from a vector
     // copy the contents of V into the kth diagonal of C
     //--------------------------------------------------------------------------
 
-    // C->x = (ctype) V->x
-    GB_OK (GB_cast_matrix (C, V)) ;
+    // C->x = (ctype) V->x: C->x is shared with V->x if they have the same
+    // type and iso property, and copied or typecast otherwise
+    if (ctype == V->type && C_iso == V->iso &&
+        GB_cow_can_share (V, GB_COW_PTR_X, C->data_arena))
+    { 
+        GB_cow_share_to (C, GB_COW_PTR_X, V, GB_COW_PTR_X) ;
+    }
+    else
+    { 
+        GB_OK (GB_cast_matrix (C, V)) ;
+    }
 
     if (C_sparsity == GxB_SPARSE)
     {
@@ -207,7 +216,24 @@ GrB_Info GB_Matrix_diag     // build a diagonal matrix from a vector
 
         GB_Ai_DECLARE (Vi, const) ; GB_Ai_PTR (Vi, V) ;
 
-        // construct Cp, Ch, and Ci
+        // If k >= 0, Ci is exactly Vi, and if k <= 0, Ch is exactly Vi.  Each
+        // is shared with V->i if the integer sizes match, and is not written
+        // below.  (Ch and Ci above then point to the arrays that were
+        // replaced; they are not used for a shared array.)
+        bool share_i = (knegative == 0) && (Ci_is_32 == V->i_is_32) &&
+            GB_cow_can_share (V, GB_COW_PTR_I, data_arena) ;
+        bool share_h = (kpositive == 0) && (Cj_is_32 == V->i_is_32) &&
+            GB_cow_can_share (V, GB_COW_PTR_I, data_arena) ;
+        if (share_i)
+        { 
+            GB_cow_share_to (C, GB_COW_PTR_I, V, GB_COW_PTR_I) ;
+        }
+        if (share_h)
+        { 
+            GB_cow_share_to (C, GB_COW_PTR_H, V, GB_COW_PTR_I) ;
+        }
+
+        // construct Cp, and Ch and Ci unless they are shared
         int64_t p ;
         #pragma omp parallel for num_threads(nthreads) schedule(static)
         for (p = 0 ; p < vnz ; p++)
@@ -216,8 +242,14 @@ GrB_Info GB_Matrix_diag     // build a diagonal matrix from a vector
             int64_t j = i + kpositive ;
             i += knegative ;
             GB_ISET (Cp, p, p) ;            // Cp [p] = p ;
-            GB_ISET (Ch, p, j) ;            // Ch [p] = j ;
-            GB_ISET (Ci, p, i) ;            // Ci [p] = i ;
+            if (!share_h)
+            { 
+                GB_ISET (Ch, p, j) ;        // Ch [p] = j ;
+            }
+            if (!share_i)
+            { 
+                GB_ISET (Ci, p, i) ;        // Ci [p] = i ;
+            }
         }
     }
 
