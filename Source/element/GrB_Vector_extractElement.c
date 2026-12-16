@@ -53,6 +53,8 @@ GrB_Info GrB_Vector_extractElement_Scalar   // S = V(i,j)
     // extract the entry (also checks the inputs V and i)
     //--------------------------------------------------------------------------
 
+    // S->x and S->b are written below, so S must own them
+    GB_OK (GB_cow_own ((GrB_Matrix) S, GB_COW_PTR_B | GB_COW_PTR_X, 1)) ;
     void *x = S->x ;
 
     switch (S->type->code)

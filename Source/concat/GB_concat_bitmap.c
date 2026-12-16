@@ -72,8 +72,11 @@ GrB_Info GB_concat_bitmap           // concatenate into a bitmap matrix
     else
     { 
         // C is already bitmap with the same iso property as the result, so
-        // C->b and C->x are reused.  The tiles only set the bits of their own
-        // entries, so the old entries of C must be cleared first.
+        // C->b and C->x are reused.  Neither is read below, so if one is shared
+        // with another matrix it is replaced with a new block, not copied.
+        // The tiles only set the bits of their own entries, so the old entries
+        // of C must be cleared first.
+        GB_OK (GB_cow_own_for_overwrite (C, GB_COW_PTR_B | GB_COW_PTR_X)) ;
         GB_memset (C->b, GB_arena (C->b_mem), 0, GB_nnz_full (C),
             nthreads_max) ;
     }

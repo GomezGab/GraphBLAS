@@ -69,16 +69,24 @@ GrB_Info GB_convert_hyper_to_sparse // convert hypersparse to sparse
         // A is a single hypersparse vector
         //----------------------------------------------------------------------
 
-        // This cannot fail, since no memory is allocated.  It must succeed if
-        // A is a typecasted GrB_Vector, or else it will be returned to the
-        // user as an invalid GrB_Vector.
+        // No memory is allocated unless A->p is shared with another matrix,
+        // in which case a new 2-entry A->p replaces it.  If that allocation
+        // fails, A is left unchanged and still hypersparse, so a typecasted
+        // GrB_Vector would be returned to the user as an invalid GrB_Vector;
+        // the caller returns the error.
 
         ASSERT (A->plen == 1) ;
         ASSERT (GB_memsize (A->p_mem) >= 2 * psize) ;
         ASSERT (A->nvec == 0 || A->nvec == 1) ;
         if (A->nvec == 0)
         { 
-            // Ap [0:1] = 0
+            // Ap [0:1] = 0 overwrites all of A->p: a shared A->p is replaced,
+            // not copied
+            GrB_Info info = GB_cow_own_for_overwrite (A, GB_COW_PTR_P) ;
+            if (info != GrB_SUCCESS)
+            { 
+                return (info) ;
+            }
             memset (A->p, 0, 2 * psize) ;
             A->nvec = 1 ;
         }

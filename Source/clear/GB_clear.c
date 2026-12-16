@@ -66,7 +66,15 @@ GrB_Info GB_clear           // clear a matrix, type and dimensions unchanged
     { 
         // A should remain bitmap.  If A has read-only (shallow) components,
         // A->b must not be modified; A is cleared below instead, which
-        // removes them and gives A a new bitmap.
+        // removes them and gives A a new bitmap.  All of A->b is overwritten,
+        // so if it is shared with another matrix, it is replaced with a new
+        // block and not copied.  If out of memory, A is unchanged.
+        GrB_Info info = GB_cow_own_for_overwrite (A, GB_COW_PTR_B) ;
+        if (info != GrB_SUCCESS)
+        { 
+            // out of memory
+            return (info) ;
+        }
         GB_memset (A->b, GB_arena (A->b_mem), 0, GB_nnz_held (A),
             nthreads_max) ;
         A->nvals = 0 ;
