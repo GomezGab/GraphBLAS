@@ -237,9 +237,12 @@ int64_t *p_refs, *h_refs, *b_refs, *i_refs, *x_refs ;   // 40 bytes
   the library only through `GB_callback`, so they call `GB_cow_adopt_new` as
   a callback. It is the last member of the struct, so CPU kernels compiled
   before it was added still work. The `GB_COW_PTR_*` masks are in
-  `Source/cow/include/GB_cow_ptr.h`, which goes into the JIT package. The
-  CUDA code is type-checked with stub headers only, never compiled by nvcc or
-  run.
+  `Source/cow/include/GB_cow_ptr.h`, which goes into the JIT package.
+  Compiled by nvcc (CUDA 13.5) and run on an RTX 4070 (2026-12-17): all four
+  kernels pass a test that shares their inputs and outputs with `dup` copies
+  (212 cases, each on the GPU), with the same results as dev2 and the CPU,
+  in a `GB_DEBUG` build too, with the zombie path (`GB_VSSP_ZOMBIE=1`), and
+  with no errors from `compute-sanitizer --tool memcheck`.
 - Realloc (`GB_ix_realloc`, `GB_hyper_realloc`, `GB_convert_int`) requires
   the caller to own the array first.
 - Own for overwrite sites: `GB_subassign_24` (C = A, dense),
@@ -331,5 +334,5 @@ of `gg/CoW-pr`). Both have the eager counters and the `GB_cow` names.
 | 5 | rename `_shallow` -> `_readonly`, `GB_is_shallow` -> `GB_is_readonly`, remove `Y_shallow` and dead shallow helpers | not done |
 | 6 | `GxB_MATERIALIZE_OWN`, read-only unload | not done |
 | 7 | eager counters and `GB_cow` names in the layer (`gg/CoW-pr`) | done |
-| 8 | the same in `gg/CoW-v3`: every allocation into a matrix through adopt (`GB_cow_adopt_new`) | done; the CUDA kernels are not yet run on a GPU |
+| 8 | the same in `gg/CoW-v3`: every allocation into a matrix through adopt (`GB_cow_adopt_new`) | done; the CUDA kernels pass on a GPU |
 
