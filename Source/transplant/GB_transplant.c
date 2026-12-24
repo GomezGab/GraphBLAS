@@ -19,7 +19,7 @@
 // C->i_control are not modified by the transplant.
 
 // This method fully exploits CUDA, via GB_memcpy, GB_cast_matrix, GB_cast_int,
-// GB_xalloc_memory, and GB_dup.
+// GB_xalloc_memory, and GB_dup_worker.
 
 #define GB_FREE_ALL                 \
 {                                   \
@@ -169,14 +169,21 @@ GrB_Info GB_transplant          // transplant one matrix into another
             // A has a hyper_hash matrix A->Y but C does not want it
             GB_hyper_hash_free (A) ;
         }
-        else if (A->Y_shallow || GB_is_shallow (A->Y))
+        else if (A->Y_shallow || GB_is_shallow (A->Y) || Aj_is_32 != Cj_is_32)
         { 
-            // A->Y is shallow, so create a deep copy for C
-            GB_OK (GB_dup (&(C->Y), A->Y, data_arena, data_arena, Werk)) ;
+            // A->Y is shallow or the wrong size, so create a deep copy for C.
+            // All integers in C->Y, and its values, must match C->j_is_32.
+            GrB_Type cytype = Cj_is_32 ? GrB_UINT32 : GrB_UINT64 ;
+            // create C->Y but just allocate C->Y->x
+            GB_OK (GB_dup_worker (&(C->Y), /* Y is not iso: */ false, A->Y,
+                /* numeric: */ false, cytype, Cj_is_32, Cj_is_32, Cj_is_32,
+                GB_DUP_CONTROLS_DEFAULT, data_arena, data_arena, Werk)) ;
+            // copy or typecast A->Y->x into C->Y->x
+            GB_OK (GB_cast_matrix (C->Y, A->Y)) ;
         }
         else
         { 
-            // A->Y is not shallow, so transplant it into C
+            // A->Y is not shallow and the right size, so transplant it into C
             C->Y = A->Y ;
             A->Y = NULL ;
             A->Y_shallow = false ;

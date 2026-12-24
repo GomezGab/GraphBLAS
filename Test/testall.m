@@ -126,6 +126,7 @@ GB_mex_stats_clear ;    % clear the stats counters (test coverage only)
 set_malloc_debug (mdebug, 1) ;
 
 % < 1 second: debug_on
+logstat ('test349',    t, J4   , F1   ) ; % C=f(A), different integer sizes
 logstat ('test348',    t, J4   , F1   ) ; % append columns, C has a hyper_hash
 logstat ('test347',    t, J4   , F1   ) ; % sort, P changes orientation
 logstat ('test346',    t, J4   , F1   ) ; % removeElement, C becomes full
