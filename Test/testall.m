@@ -126,6 +126,7 @@ GB_mex_stats_clear ;    % clear the stats counters (test coverage only)
 set_malloc_debug (mdebug, 1) ;
 
 % < 1 second: debug_on
+logstat ('test346',    t, J4   , F1   ) ; % removeElement, C becomes full
 logstat ('test345',    t, J4   , F1   ) ; % apply and transpose, A jumbled
 logstat ('test344',    t, J4   , F1   ) ; % C<A,struct> = A op A
 logstat ('test343',    t, J4   , F1   ) ; % dot2, empty vectors in hyperlist

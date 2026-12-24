@@ -17,6 +17,10 @@ Dec FIXME, 2026, version 10.6.0
     * performance: re-enable ANY_FIRST, ANY_SECOND factory kernels
         for bool, fp32, fp64, int32, uint32, uint32, and uint64,
         and LOR_FIRST and LOR_SECOND for bool.
+    * (111) bug fix: GrB_Matrix_removeElement and GrB_Vector_removeElement
+        could crash if the matrix or vector becomes full when its pending
+        tuples are assembled.
+        Found and fixed by Gabe Gomez, FalkorDB.
     * (110) bug fix: GrB_eWiseAdd and GxB_eWiseUnion gave the wrong result for
         C<A,struct> = A op A, if op has inputs of different types, or if op is
         SECOND and the generic kernel is used.

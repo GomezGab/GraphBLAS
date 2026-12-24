@@ -182,8 +182,10 @@ GrB_Info GB_Vector_removeElement
         ASSERT (!GB_ZOMBIES (V)) ;
         ASSERT (!GB_JUMBLED (V)) ;
         ASSERT (!GB_PENDING (V)) ;
-        // look again; remove the entry if it was a pending tuple
-        GB_removeElement (V, i) ;
+        // Look again; remove the entry if it was a pending tuple.  GB_wait may
+        // have made V full, so start over.  There are no longer any pending
+        // tuples, so this is only done once.
+        return (GB_Vector_removeElement (V, i, Werk)) ;
     }
 
     return (GrB_SUCCESS) ;

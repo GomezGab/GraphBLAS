@@ -26,6 +26,10 @@
     \item performance: re-enable \verb'ANY_FIRST', \verb'ANY_SECOND'
         factory kernels for bool, fp32, fp64, int32, uint32, uint32, and
         uint64, and \verb'LOR_FIRST' and \verb'LOR_SECOND' for bool.
+    \item (111) bug fix: \verb'GrB_Matrix_removeElement' and
+        \verb'GrB_Vector_removeElement' could crash if the matrix or vector
+        becomes full when its pending tuples are assembled.
+        Found and fixed by Gabe Gomez, FalkorDB.
     \item (110) bug fix: \verb'GrB_eWiseAdd' and \verb'GxB_eWiseUnion' gave the
         wrong result for \verb'C<A,struct> = A op A', if \verb'op' has inputs
         of different types, or if \verb'op' is \verb'SECOND' and the generic

@@ -246,8 +246,10 @@ GrB_Info GB_Matrix_removeElement
         ASSERT (!GB_ZOMBIES (C)) ;
         ASSERT (!GB_JUMBLED (C)) ;
         ASSERT (!GB_PENDING (C)) ;
-        // look again; remove the entry if it was a pending tuple
-        GB_removeElement (C, i, j) ;
+        // Look again; remove the entry if it was a pending tuple.  GB_wait may
+        // have made C full, so start over.  There are no longer any pending
+        // tuples, so this is only done once.
+        return (GB_Matrix_removeElement (C, row, col, Werk)) ;
     }
 
     return (GrB_SUCCESS) ;
