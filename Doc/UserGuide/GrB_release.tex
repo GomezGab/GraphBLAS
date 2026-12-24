@@ -26,6 +26,11 @@
     \item performance: re-enable \verb'ANY_FIRST', \verb'ANY_SECOND'
         factory kernels for bool, fp32, fp64, int32, uint32, uint32, and
         uint64, and \verb'LOR_FIRST' and \verb'LOR_SECOND' for bool.
+    \item (112) bug fix: \verb'GxB_Matrix_sort' could return an invalid matrix
+        P, if P is held by column on input and the rows are sorted, or by row
+        and the columns are sorted, and the matrix has a dimension larger than
+        $2^{31}$.
+        Found and fixed by Gabe Gomez, FalkorDB.
     \item (111) bug fix: \verb'GrB_Matrix_removeElement' and
         \verb'GrB_Vector_removeElement' could crash if the matrix or vector
         becomes full when its pending tuples are assembled.

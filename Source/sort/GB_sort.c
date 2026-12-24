@@ -788,6 +788,24 @@ GrB_Info GB_sort
     }
     else
     {
+        // P has the same orientation as C.  If this differs from the prior
+        // orientation of P, swap the ij controls of P.
+        if (P->is_csc != C->is_csc)
+        { 
+            int8_t j_control = P->j_control ;
+            P->j_control = P->i_control ;
+            P->i_control = j_control ;
+        }
+        P->is_csc = C->is_csc ;
+        P->vlen = C->vlen ;
+        P->vdim = C->vdim ;
+
+        // determine the integer sizes of P, for its new orientation and size
+        int P_pji_controls [3] ;
+        GB_pji_controls (P_pji_controls, P) ;
+        GB_determine_pji_is_32 (&(P->p_is_32), &(P->j_is_32), &(P->i_is_32),
+            GB_sparsity (C), cnz, P->vlen, P->vdim, P_pji_controls) ;
+
         // allocate P->i and use it to construct the new indices
         size_t pisize = P->i_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
         P->i_mem = mem ;
@@ -840,13 +858,10 @@ GrB_Info GB_sort
 
     if (P != NULL)
     {
-        P->is_csc = C->is_csc ;
         P->nvec = C->nvec ;
 //      P->nvec_nonempty = C->nvec_nonempty ;
         GB_nvec_nonempty_set (P, GB_nvec_nonempty_get (C)) ;
         P->iso = false ;
-        P->vlen = C->vlen ;
-        P->vdim = C->vdim ;
 
         size_t ppsize = (P->p_is_32) ? sizeof (uint32_t) : sizeof (uint64_t) ;
         size_t pjsize = (P->j_is_32) ? sizeof (uint32_t) : sizeof (uint64_t) ;

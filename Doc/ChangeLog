@@ -17,6 +17,10 @@ Dec FIXME, 2026, version 10.6.0
     * performance: re-enable ANY_FIRST, ANY_SECOND factory kernels
         for bool, fp32, fp64, int32, uint32, uint32, and uint64,
         and LOR_FIRST and LOR_SECOND for bool.
+    * (112) bug fix: GxB_Matrix_sort could return an invalid matrix P, if P is
+        held by column on input and the rows are sorted, or by row and the
+        columns are sorted, and the matrix has a dimension larger than 2^31.
+        Found and fixed by Gabe Gomez, FalkorDB.
     * (111) bug fix: GrB_Matrix_removeElement and GrB_Vector_removeElement
         could crash if the matrix or vector becomes full when its pending
         tuples are assembled.
