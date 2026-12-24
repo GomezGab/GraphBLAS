@@ -99,6 +99,10 @@ GrB_Info GB_subassign_26
         GB_OK (GB_ix_realloc (C, 2*cnz_new + 1)) ;
     }
 
+    // C->Y does not include the vectors to be appended to C->h, so free it.  It
+    // is rebuilt when needed.
+    GB_hyper_hash_free (C) ;
+
     GB_Cp_DECLARE (Cp, ) ; GB_Cp_PTR (Cp, C) ;
     GB_Ch_DECLARE (Ch, ) ; GB_Ch_PTR (Ch, C) ;
     GB_Ci_DECLARE (Ci, ) ; GB_Ci_PTR (Ci, C) ;
