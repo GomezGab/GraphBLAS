@@ -17,6 +17,11 @@ Dec FIXME, 2026, version 10.6.0
     * performance: re-enable ANY_FIRST, ANY_SECOND factory kernels
         for bool, fp32, fp64, int32, uint32, uint32, and uint64,
         and LOR_FIRST and LOR_SECOND for bool.
+    * (109) bug fix: GrB_apply, and GrB_transpose when its input is not
+        transposed, could modify the values of the input matrix A, compute the
+        wrong result, or return GxB_OUTPUT_IS_READONLY, if A is jumbled and a
+        mask and/or accumulator is used.
+        Found and fixed by Gabe Gomez, FalkorDB.
     * (108) bug fix: GrB_mxm, mxv, and vxm with a dot product could crash or
         give the wrong result if one input matrix is full and the other is
         hypersparse with empty vectors in its hyperlist.  This occurs for

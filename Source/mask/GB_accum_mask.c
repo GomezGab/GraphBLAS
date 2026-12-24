@@ -326,6 +326,59 @@ GrB_Info GB_accum_mask          // C<M> = accum (C,T)
     bool use_transplant = (!use_subassign)
         && (accum == NULL || (cnz + cnpending) == 0) ;
 
+    //--------------------------------------------------------------------------
+    // ensure T can be sorted, if it is jumbled
+    //--------------------------------------------------------------------------
+
+    // T can be a shallow copy of the input matrix A of the caller, and if A is
+    // jumbled then so is T.  If T is sorted below, T->i and T->x must not be
+    // shared with A.  In addition, if A is aliased with C or M, then sorting C
+    // or M would modify T->i but not T->x.  So T is given its own copy of the
+    // content modified by a sort, before C, M, or T are sorted.  This is not
+    // needed if T is transplanted into Z before any matrix is sorted, since
+    // GB_transplant makes a deep copy of any shallow content of T.
+
+    if (GB_JUMBLED (T) && (!use_transplant || (M != NULL && !C_replace)))
+    {
+        bool copy_Ti = T->i_shallow ;
+        bool copy_Tx = T->x_shallow && !(T->iso) ;
+        size_t tisize = T->i_is_32 ? sizeof (uint32_t) : sizeof (uint64_t) ;
+        size_t txsize = T->type->size ;
+        uint64_t Ti_mem = GB_mem (T->data_arena, 0), Tx_mem = Ti_mem ;
+        int nthreads = GB_nthreads (tnz, GB_Context_chunk ( ),
+            GB_Context_nthreads_max ( )) ;
+        void *Ti = NULL, *Tx = NULL ;
+        if (copy_Ti)
+        { 
+            Ti = GB_MALLOC_MEMORY (tnz, tisize, &Ti_mem) ;
+        }
+        if (copy_Tx)
+        { 
+            Tx = GB_MALLOC_MEMORY (tnz, txsize, &Tx_mem) ;
+        }
+        if ((copy_Ti && Ti == NULL) || (copy_Tx && Tx == NULL))
+        { 
+            // out of memory
+            GB_FREE_MEMORY (&Ti, Ti_mem) ;
+            GB_FREE_MEMORY (&Tx, Tx_mem) ;
+            GB_FREE_ALL ;
+            return (GrB_OUT_OF_MEMORY) ;
+        }
+        if (copy_Ti)
+        { 
+            GB_memcpy (Ti, GB_arena (Ti_mem), T->i, GB_arena (T->i_mem),
+                tnz * tisize, nthreads) ;
+            T->i = Ti ; T->i_mem = Ti_mem ; T->i_shallow = false ;
+        }
+        if (copy_Tx)
+        { 
+            GB_memcpy (Tx, GB_arena (Tx_mem), T->x, GB_arena (T->x_mem),
+                tnz * txsize, nthreads) ;
+            T->x = Tx ; T->x_mem = Tx_mem ; T->x_shallow = false ;
+        }
+        ASSERT_MATRIX_OK (T, "T with its own T->i and T->x", GB0) ;
+    }
+
     if (!use_subassign && (!use_transplant || (M != NULL && !C_replace)))
     {
         // GB_accum_mask will be used instead of GB_subassign, or so it
@@ -429,8 +482,12 @@ GrB_Info GB_accum_mask          // C<M> = accum (C,T)
             // GB_add_sparsity needs the final sparsity pattern of C and T,
             // so wait on C and T first.
 
+            // T has no pending tuples or zombies, so it only needs to be
+            // sorted.  Some of its content may still be shallow (T->p and
+            // T->h), which is not modified by GB_UNJUMBLE.
+
             GB_MATRIX_WAIT (C) ;
-            GB_MATRIX_WAIT (T) ;
+            GB_UNJUMBLE (T) ;
 
             bool apply_mask ;
             GB_add_sparsity (&apply_mask, M, Mask_struct, Mask_comp, C, T) ;
