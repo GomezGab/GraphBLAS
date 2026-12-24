@@ -26,6 +26,10 @@
     \item performance: re-enable \verb'ANY_FIRST', \verb'ANY_SECOND'
         factory kernels for bool, fp32, fp64, int32, uint32, uint32, and
         uint64, and \verb'LOR_FIRST' and \verb'LOR_SECOND' for bool.
+    \item (114) bug fix: \verb'GxB_Matrix_sort' could swap the row and column
+        integer hints of C, or reset them to their defaults, if C is not
+        aliased with A.
+        Found and fixed by Gabe Gomez, FalkorDB.
     \item (113) bug fix: \verb'C(:,j1:j2)=A' could return an invalid matrix C,
         if C is hypersparse with a hyper-hash, and the last vector in its
         hyperlist is \verb'j1-1'.  This also occurs for \verb'GrB_Row_assign'

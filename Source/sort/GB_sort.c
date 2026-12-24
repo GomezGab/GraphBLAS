@@ -342,10 +342,6 @@ GrB_Info GB_sort
         return (GrB_NULL_POINTER) ;
     }
 
-    // get the AC_pji_controls for the output matrix C, or A if C is NULL
-    int AC_pji_controls [3] ;
-    GB_pji_controls (AC_pji_controls, C_is_NULL ? A : C) ;
-
     int header_arena, data_arena ;
     if (C != NULL)
     { 
@@ -427,6 +423,31 @@ GrB_Info GB_sort
     }
 
     //--------------------------------------------------------------------------
+    // get the pji controls for the output matrix C
+    //--------------------------------------------------------------------------
+
+    // C is returned by column if A_transpose is true, or by row otherwise.  If
+    // this changes the orientation of C, swap the ij controls of C.  If C and A
+    // are aliased, this is done by GB_transpose_in_place instead.
+    if (!C_is_NULL && !sort_in_place && C->is_csc != A_transpose)
+    { 
+        int8_t j_control = C->j_control ;
+        C->j_control = C->i_control ;
+        C->i_control = j_control ;
+    }
+
+    // get the AC_pji_controls for the output matrix C, or A if C is NULL
+    int AC_pji_controls [3] ;
+    GB_pji_controls (AC_pji_controls, C_is_NULL ? A : C) ;
+    if (C_is_NULL && A->is_csc != A_transpose)
+    { 
+        // the temporary matrix C has the opposite orientation of A
+        int j_control = AC_pji_controls [1] ;
+        AC_pji_controls [1] = AC_pji_controls [2] ;
+        AC_pji_controls [2] = j_control ;
+    }
+
+    //--------------------------------------------------------------------------
     // make a copy of A, unless it is aliased with C
     //--------------------------------------------------------------------------
 
@@ -476,16 +497,10 @@ GrB_Info GB_sort
             else
             { 
                 // C = A'
-                // swap the ij controls of C
-                int8_t j_control = C->j_control ;
-                C->j_control = C->i_control ;
-                C->i_control = j_control ;
-                int C_pji_controls [3] ;
-                GB_pji_controls (C_pji_controls, C) ;
                 // if C is a new header, it has no valid controls of its own,
                 // so use A's controls
                 GB_OK (GB_transpose_cast (C, atype, true, A, false,
-                    C_pji_controls, C_is_NULL, Werk)) ;
+                    AC_pji_controls, C_is_NULL, Werk)) ;
                 ASSERT_MATRIX_OK (C, "C transpose cast", GB0) ;
             }
         }
@@ -526,16 +541,10 @@ GrB_Info GB_sort
             else
             { 
                 // C = A'
-                // swap the ij controls of C
-                int8_t j_control = C->j_control ;
-                C->j_control = C->i_control ;
-                C->i_control = j_control ;
-                int C_pji_controls [3] ;
-                GB_pji_controls (C_pji_controls, C) ;
                 // if C is a new header, it has no valid controls of its own,
                 // so use A's controls
                 GB_OK (GB_transpose_cast (C, atype, false, A, false,
-                    C_pji_controls, C_is_NULL, Werk)) ;
+                    AC_pji_controls, C_is_NULL, Werk)) ;
                 ASSERT_MATRIX_OK (C, "C transpose cast", GB0) ;
             }
         }
