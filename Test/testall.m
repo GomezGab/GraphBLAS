@@ -127,6 +127,7 @@ set_malloc_debug (mdebug, 1) ;
 
 % < 1 second: debug_on
 logstat ('test345',    t, J4   , F1   ) ; % apply and transpose, A jumbled
+logstat ('test344',    t, J4   , F1   ) ; % C<A,struct> = A op A
 logstat ('test343',    t, J4   , F1   ) ; % dot2, empty vectors in hyperlist
 logstat ('test340',    t, J4   , F1   ) ; % eWiseMult, M by row, C by col
 logstat ('test339',    t, J4   , F1   ) ; % kron with typecasting

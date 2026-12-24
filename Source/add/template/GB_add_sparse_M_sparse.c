@@ -162,14 +162,9 @@
                 int64_t pC = p + pC_start ;
                 int64_t i = GB_IGET (Mi, pM) ;
                 GB_ISET (Ci, pC, i) ;           // Ci [pC] = i
-                #ifndef GB_ISO_ADD
-                #if GB_OP_IS_SECOND
-                GB_LOAD_B (t, Bx, pM, B_iso) ;
-                #else
-                GB_LOAD_A (t, Ax, pM, A_iso) ;
-                #endif
-                GB_EWISEOP (Cx, pC, t, t, i, j) ;
-                #endif
+                // C (i,j) = A (i,j) + B (i,j)
+                GB_EWISE_AIJ_OP_BIJ (Cx, pC, Ax, pM, A_iso,
+                    Bx, pM, B_iso, i, j) ;
             }
 
         }

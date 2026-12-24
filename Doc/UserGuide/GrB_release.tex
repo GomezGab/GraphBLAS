@@ -26,6 +26,10 @@
     \item performance: re-enable \verb'ANY_FIRST', \verb'ANY_SECOND'
         factory kernels for bool, fp32, fp64, int32, uint32, uint32, and
         uint64, and \verb'LOR_FIRST' and \verb'LOR_SECOND' for bool.
+    \item (110) bug fix: \verb'GrB_eWiseAdd' and \verb'GxB_eWiseUnion' gave the
+        wrong result for \verb'C<A,struct> = A op A', if \verb'op' has inputs
+        of different types, or if \verb'op' is \verb'SECOND' and the generic
+        kernel is used.
     \item (109) bug fix: \verb'GrB_apply', and \verb'GrB_transpose' when its
         input is not transposed, could modify the values of the input matrix
         A, compute the wrong result, or return
