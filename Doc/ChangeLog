@@ -17,6 +17,10 @@ Dec FIXME, 2026, version 10.6.0
     * performance: re-enable ANY_FIRST, ANY_SECOND factory kernels
         for bool, fp32, fp64, int32, uint32, uint32, and uint64,
         and LOR_FIRST and LOR_SECOND for bool.
+    * (115) bug fix: GxB_pack_HyperHash could return an invalid matrix A, and
+        a later use of A could crash, if the hyper-hash Y was unpacked from a
+        matrix with 32-bit integers.
+        Found and fixed by Gabe Gomez, FalkorDB.
     * (114) bug fix: GxB_Matrix_sort could swap the row and column integer
         hints of C, or reset them to their defaults, if C is not aliased with A.
         Found and fixed by Gabe Gomez, FalkorDB.

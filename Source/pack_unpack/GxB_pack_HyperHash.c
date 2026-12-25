@@ -56,7 +56,7 @@
 // GxB_Matrix_(export/unpack)_Hyper(CSR/CSC).
 
 #include "import_export/GB_export.h"
-#define GB_FREE_ALL ;
+#define GB_FREE_ALL GB_Matrix_free (&Ynew) ;
 
 GrB_Info GxB_pack_HyperHash         // move Y into A->Y
 (
@@ -71,6 +71,7 @@ GrB_Info GxB_pack_HyperHash         // move Y into A->Y
     //--------------------------------------------------------------------------
 
     GrB_Info info ;
+    GrB_Matrix Ynew = NULL ;
     GB_CHECK_INIT ;
     GB_RETURN_IF_NULL_OR_INVALID (A) ;
     GB_RETURN_IF_NULL (Y) ;
@@ -105,8 +106,23 @@ GrB_Info GxB_pack_HyperHash         // move Y into A->Y
     // ensure Y has the same integers as A->h
     //--------------------------------------------------------------------------
 
+    // All integers in Y, and its values, must match A->j_is_32.
     bool Aj_is_32 = A->j_is_32 ;
-    GB_OK (GB_convert_int (*Y, Aj_is_32, Aj_is_32, Aj_is_32, false)) ;  // OK
+    GrB_Type ytype = Aj_is_32 ? GrB_UINT32 : GrB_UINT64 ;
+    if ((*Y)->type != ytype || (*Y)->p_is_32 != Aj_is_32 ||
+        (*Y)->j_is_32 != Aj_is_32 || (*Y)->i_is_32 != Aj_is_32)
+    { 
+        // create Ynew but just allocate Ynew->x; A and Y are unchanged if this
+        // runs out of memory
+        GB_OK (GB_dup_worker (&Ynew, /* Y is not iso: */ false, *Y,
+            /* numeric: */ false, ytype, Aj_is_32, Aj_is_32, Aj_is_32,
+            GB_DUP_CONTROLS_DEFAULT, GB_arena ((*Y)->header_mem),
+            A->data_arena, /* no Werk: */ NULL)) ;
+        // typecast Y->x into Ynew->x, and replace Y with Ynew
+        GB_OK (GB_cast_matrix (Ynew, *Y)) ;
+        GB_Matrix_free (Y) ;
+        (*Y) = Ynew ;
+    }
 
     //--------------------------------------------------------------------------
     // pack the hyper_hash matrix Y into A
