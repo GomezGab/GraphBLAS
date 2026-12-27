@@ -7,6 +7,10 @@
 
 //------------------------------------------------------------------------------
 
+// If out of memory, all content of A is freed but its header is not, since the
+// caller may have its own copy of the pointer to the header (GB_wait_arenas).
+// A must still be freed by the caller.
+
 #include "GB.h"
 
 GrB_Info GB_set_arenas          // modify all arenas of a matrix
@@ -34,7 +38,7 @@ GrB_Info GB_set_arenas          // modify all arenas of a matrix
     GB_OK (GB_check_arena (new_header_arena)) ;
     GB_OK (GB_check_arena (new_data_arena)) ;
     #undef  GB_FREE_ALL
-    #define GB_FREE_ALL GrB_Matrix_free (Ahandle) ;
+    #define GB_FREE_ALL GB_phybix_free (*Ahandle) ;
 
     //--------------------------------------------------------------------------
     // get the input matrix

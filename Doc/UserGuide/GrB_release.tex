@@ -26,6 +26,11 @@
     \item performance: re-enable \verb'ANY_FIRST', \verb'ANY_SECOND'
         factory kernels for bool, fp32, fp64, int32, uint32, uint32, and
         uint64, and \verb'LOR_FIRST' and \verb'LOR_SECOND' for bool.
+    \item (116) bug fix: \verb'GrB_wait', \verb'GrB_set' with
+        \verb'GxB_ARENA_DATA', and other methods could crash if out of memory
+        while moving the content of a matrix to another arena.  The matrix,
+        including its header, was freed and then used.
+        Found and fixed by Gabe Gomez, FalkorDB.
     \item (115) bug fix: \verb'GxB_pack_HyperHash' could return an invalid
         matrix A, and a later use of A could crash, if the hyper-hash Y was
         unpacked from a matrix with 32-bit integers.

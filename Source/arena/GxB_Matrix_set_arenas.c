@@ -35,6 +35,12 @@ GrB_Info GxB_Matrix_set_arenas
     // change the arenas of the matrix
     //--------------------------------------------------------------------------
 
-    return (GB_set_arenas (Ahandle, new_header_arena, new_data_arena)) ;
+    GrB_Info info = GB_set_arenas (Ahandle, new_header_arena, new_data_arena) ;
+    if (info == GrB_OUT_OF_MEMORY)
+    { 
+        // the content of the matrix has been freed; also free its header
+        GB_Matrix_free (Ahandle) ;
+    }
+    return (info) ;
 }
 
