@@ -291,7 +291,7 @@ GrB_Info GB_mask                // C<M> = Z
         else
         { 
             // C has already been finished if C_replace is false, via the
-            // GB_MATRIX_WAIT (C) in GB_accum_mask.
+            // wait on C in GB_accum_mask.
             C = C_result ;
         }
 

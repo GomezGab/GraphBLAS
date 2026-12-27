@@ -26,6 +26,12 @@
     \item performance: re-enable \verb'ANY_FIRST', \verb'ANY_SECOND'
         factory kernels for bool, fp32, fp64, int32, uint32, uint32, and
         uint64, and \verb'LOR_FIRST' and \verb'LOR_SECOND' for bool.
+    \item (117) bug fix: \verb'GrB_apply', and \verb'GrB_transpose' when its
+        input is not transposed, could crash or compute the wrong result if A
+        is jumbled, A is aliased with C or M, and the content of A is not in
+        its data arena (if A is loaded from a Container in another arena, for
+        example).
+        Found and fixed by Gabe Gomez, FalkorDB.
     \item (116) bug fix: \verb'GrB_wait', \verb'GrB_set' with
         \verb'GxB_ARENA_DATA', and other methods could crash if out of memory
         while moving the content of a matrix to another arena.  The matrix,

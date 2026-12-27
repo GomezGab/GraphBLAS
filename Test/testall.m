@@ -126,6 +126,7 @@ GB_mex_stats_clear ;    % clear the stats counters (test coverage only)
 set_malloc_debug (mdebug, 1) ;
 
 % < 1 second: debug_on
+logstat ('test353',    t, J4   , F1   ) ; % apply and transpose, A moves arena
 logstat ('test352',    t, J4   , F1   ) ; % out of memory, moving to an arena
 logstat ('test351',    t, J4   , F1   ) ; % unpack and pack the hyper_hash
 logstat ('test350',    t, J4   , F1   ) ; % sort, integer hints of C

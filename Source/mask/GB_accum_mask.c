@@ -385,12 +385,18 @@ GrB_Info GB_accum_mask          // C<M> = accum (C,T)
         // appears.  GB_subassign does not require the pending work in C to be
         // finished, but GB_accum_mask does in most cases.  Finish the work on
         // C now.  This may change C to bitmap/full, so recheck the bitmap/full
-        // condition on C after doing the GB_MATRIX_WAIT (C).
-        GB_MATRIX_WAIT (C) ;
+        // condition on C after finishing the work.
+
+        // If C is aliased with T, then C has no pending tuples or zombies, but
+        // it can be jumbled.  In that case, C is only sorted.  GB_wait would
+        // also move the content of C to C->data_arena, if it is in another
+        // arena.  This would free C->p, C->h, and C->Y, which T still uses.
+        GB_MATRIX_WAIT_IF_PENDING_OR_ZOMBIES (C) ;
+        GB_UNJUMBLE (C) ;
         if (GB_IS_BITMAP (C) || GB_IS_FULL (C))
         { 
             // See Test/test182 for a test that triggers this condition.
-            // GB_MATRIX_WAIT (C) has changed C from sparse/hyper to
+            // Finishing the work has changed C from sparse/hyper to
             // bitmap/full.  GB_mask does not handle the case where M is
             // present, C_replace is false, and C is bitmap/full, so switch to
             // GB_subassign.
@@ -491,6 +497,14 @@ GrB_Info GB_accum_mask          // C<M> = accum (C,T)
 
             bool apply_mask ;
             GB_add_sparsity (&apply_mask, M, Mask_struct, Mask_comp, C, T) ;
+
+            if (apply_mask && GB_any_aliased (M, T) && !GB_is_shallow (M))
+            { 
+                // GB_add waits on M, which would also move the content of M to
+                // M->data_arena if M is jumbled, and free the content that T
+                // shares with M.  Sort M now so GB_add has nothing to wait for.
+                GB_UNJUMBLE (M) ;
+            }
 
             // whether or not GB_add chooses to exploit the mask, it must still
             // be used in GB_mask, below.  So ignore the mask_applied return
